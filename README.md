@@ -62,19 +62,22 @@ Starts with a clean empty workspace (`TONOPLAST_DEMO_MODE=false`): download star
 - **Reconciliation UI**: `http://localhost:8501`
 - **REST API & Swagger Docs**: `http://localhost:8000/docs`
 
-### Option B: Local Python Environment
+### Option B: Local Python / CLI Quickstart
 
 ```bash
 python -m venv .venv
 source .venv/Scripts/activate   # PowerShell: .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 
-# Launch Cockpit UI + REST API together (shared DuckDB instance)
-python scripts/entrypoint.py
+# Launch Cockpit UI + REST API together with built-in sample data
+tonoplast serve --demo
 
-# Or launch separately (set TONOPLAST_DB_PATH=:memory: if running both terminals concurrently)
-python -m streamlit run src/tonoplast/app/app.py
-python -m uvicorn tonoplast.api.server:app --reload
+# Or run headless CLI schema validation & workbook export
+tonoplast validate path/to/asn_lines_raw.csv --table ASN_LINES_RAW
+tonoplast audit --demo --out tonoplast_reconciliation_pack.xlsx
+
+# Streamlit Cloud / standalone demo entrypoint:
+streamlit run streamlit_app.py
 ```
 
 ---

@@ -49,6 +49,9 @@ dependencies = [
     "python-dotenv>=1.0.1",
 ]
 
+[project.scripts]
+tonoplast = "tonoplast.cli:main"
+
 [project.urls]
 Homepage = "https://tonoplast-labs.github.io/tonoplast/"
 Documentation = "https://tonoplast-labs.github.io/tonoplast/"

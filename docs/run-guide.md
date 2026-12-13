@@ -35,13 +35,20 @@ Copy-Item .env.example .env
 
 ### Launch Services Locally
 
-Run both the **FastAPI REST Server (`:8000`)** and **Streamlit Cockpit UI (`:8501`)** together in a single process sharing one synchronized DuckDB engine and lock:
+Run both the **FastAPI REST Server (`:8000`)** and **Streamlit Cockpit UI (`:8501`)** together via the `tonoplast` CLI:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/entrypoint.py
+# Start unified API + Cockpit UI on a clean workspace (set TONOPLAST_DEMO_MODE=true or pass --demo for sample data)
+tonoplast serve --demo
+
+# Validate CSV/XLSX files against TABLE_SCHEMAS before loading
+tonoplast validate path/to/asn_lines_raw.csv --table ASN_LINES_RAW
+
+# Run headless DuckDB reconciliation and export the 5-sheet workbook
+tonoplast audit --demo --out tonoplast_reconciliation_pack.xlsx
 ```
 
-Or launch either service individually (set `TONOPLAST_DB_PATH=:memory:` if launching both in separate terminals on the same machine):
+Or launch services individually (set `TONOPLAST_DB_PATH=:memory:` if running UI and API in separate terminals):
 
 - **Streamlit Cockpit UI**:
   ```powershell

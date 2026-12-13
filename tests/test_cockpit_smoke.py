@@ -192,3 +192,47 @@ def test_currency_formatting_and_non_inr_workspace_honesty(tmp_path, monkeypatch
         main()
     finally:
         reset_shared_clients()
+
+
+def test_public_demo_session_isolation_and_streamlit_entrypoint(tmp_path, monkeypatch) -> None:
+    """Public demo mode creates isolated in-memory clients per browser session."""
+    import streamlit as st
+    import tempfile
+    import streamlit_app
+    from tonoplast.app.app import get_client, main
+
+    monkeypatch.delenv("TONOPLAST_DEMO_MODE", raising=False)
+    monkeypatch.delenv("TONOPLAST_DB_PATH", raising=False)
+    monkeypatch.delenv("TONOPLAST_PUBLIC_DEMO", raising=False)
+    streamlit_app.configure_public_demo_env()
+
+    created_dirs: list[Path] = []
+
+    def fake_mkdtemp(prefix: str = "tonoplast_demo_") -> str:
+        sub = tmp_path / f"{prefix}{len(created_dirs)}"
+        sub.mkdir(parents=True, exist_ok=True)
+        created_dirs.append(sub)
+        return str(sub)
+
+    monkeypatch.setattr(tempfile, "mkdtemp", fake_mkdtemp)
+    reset_shared_clients()
+    clients = []
+    try:
+        state_one: dict = {}
+        with patch.object(st, "session_state", state_one):
+            c1 = get_client()
+            clients.append(c1)
+            assert c1.demo_mode is True
+            assert c1.db_path == ":memory:"
+            main()
+
+        state_two: dict = {}
+        with patch.object(st, "session_state", state_two):
+            c2 = get_client()
+            clients.append(c2)
+            assert c2 is not c1
+            assert c2.data_dir != c1.data_dir
+    finally:
+        for client in clients:
+            client.close()
+        reset_shared_clients()
