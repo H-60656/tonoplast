@@ -196,10 +196,16 @@ def test_currency_formatting_and_non_inr_workspace_honesty(tmp_path, monkeypatch
 
 def test_public_demo_session_isolation_and_streamlit_entrypoint(tmp_path, monkeypatch) -> None:
     """Public demo mode creates isolated in-memory clients per browser session."""
+    import importlib.util
     import streamlit as st
     import tempfile
-    import streamlit_app
     from tonoplast.app.app import get_client, main
+
+    entrypoint_path = Path(__file__).resolve().parents[1] / "streamlit_app.py"
+    spec = importlib.util.spec_from_file_location("streamlit_app", entrypoint_path)
+    assert spec is not None and spec.loader is not None
+    streamlit_app = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(streamlit_app)
 
     monkeypatch.delenv("TONOPLAST_DEMO_MODE", raising=False)
     monkeypatch.delenv("TONOPLAST_DB_PATH", raising=False)
