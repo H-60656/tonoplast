@@ -44,6 +44,8 @@ def test_uom_normalization_pack_and_weight_inversions() -> None:
     assert normalize_uom_quantity(10.0, "DZN", "EA") == 120.0
     assert normalize_uom_quantity(2.0, "GROSS", "EA") == 288.0
     assert normalize_uom_quantity(50.0, "PAIR", "EA") == 100.0
+    assert normalize_uom_quantity(2.0, "CASE_24", "KG", unit_weight_kg=0) == 0.0
+    assert normalize_uom_quantity(2.0, "CASE_24", "KG", unit_weight_kg=None) == 0.0
 
 
 def test_supplier_sku_drift_and_jaro_winkler_resolution() -> None:
