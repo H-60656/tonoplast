@@ -6,17 +6,23 @@
   <br><br>
   <p><b>Open-Core Operational Reconciliation, SKU/UOM Harmonization &amp; BOM Shortage-Risk Engine</b></p>
   <p>
+    <a href="https://tonoplast.streamlit.app/"><img src="https://static.streamlit.io/badges/streamlit_badge_black_white.svg" alt="Open Live Demo" /></a>
     <a href="https://github.com/tonoplast-labs/tonoplast/actions/workflows/ci.yml"><img src="https://github.com/tonoplast-labs/tonoplast/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2F6B4F.svg" alt="MIT License" /></a>
     <a href="https://github.com/tonoplast-labs/tonoplast/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22"><img src="https://img.shields.io/github/issues/tonoplast-labs/tonoplast/good%20first%20issue?label=good%20first%20issues&color=2F6B4F" alt="Good First Issues" /></a>
     <a href="https://github.com/tonoplast-labs/tonoplast/stargazers"><img src="https://img.shields.io/github/stars/tonoplast-labs/tonoplast?style=social" alt="GitHub Stars" /></a>
   </p>
   <p>
+    <a href="https://tonoplast.streamlit.app/"><b>Live Demo</b></a> &nbsp;|&nbsp;
     <a href="https://tonoplast-labs.github.io/tonoplast/"><b>Documentation</b></a> &nbsp;|&nbsp;
     <a href="docs/run-guide.md"><b>Quickstart &amp; Run Guide</b></a> &nbsp;|&nbsp;
+    <a href="docs/case-studies/3-way-ap-and-shortage-recovery.md"><b>Case Study</b></a> &nbsp;|&nbsp;
     <a href="ROADMAP.md"><b>Roadmap</b></a> &nbsp;|&nbsp;
     <a href="CONTRIBUTING.md"><b>Contributing</b></a> &nbsp;|&nbsp;
     <a href="LICENSE"><b>MIT License</b></a>
+  </p>
+  <p>
+    <b>Try the Interactive Cockpit Live (Zero Install):</b> <a href="https://tonoplast.streamlit.app/"><b>https://tonoplast.streamlit.app/</b></a>
   </p>
 </div>
 
