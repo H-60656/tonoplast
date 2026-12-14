@@ -1253,3 +1253,35 @@ def export_all_templates_xlsx(include_example_rows: bool = False) -> bytes:
             df = get_template_dataframe(tbl, include_example_row=include_example_rows)
             df.to_excel(writer, sheet_name=tbl, index=False)
     return buf.getvalue()
+
+
+UNMAPPED_COLUMN_LABEL = "— Not mapped —"
+
+
+def build_interactive_explicit_mapping(
+    raw_columns: Sequence[str],
+    selections: Dict[str, str],
+) -> Tuple[Dict[str, str], List[str]]:
+    """Convert canonical->source mapper selections into 1-to-1 source->canonical overrides."""
+    explicit_mapping: Dict[str, str] = {}
+    assigned_sources: Dict[str, List[str]] = {}
+
+    for canon_col, src_col in selections.items():
+        if not src_col or src_col == UNMAPPED_COLUMN_LABEL:
+            continue
+        assigned_sources.setdefault(src_col, []).append(canon_col)
+        if len(assigned_sources[src_col]) == 1:
+            explicit_mapping[src_col] = canon_col
+
+    dup_errors = [
+        f"Source column '{src}' is mapped to multiple target fields ({', '.join(targets)}). Assign each header to at most one field."
+        for src, targets in assigned_sources.items()
+        if len(targets) > 1
+    ]
+
+    for raw_col in raw_columns:
+        raw_name = str(raw_col)
+        if raw_name not in explicit_mapping:
+            explicit_mapping[raw_name] = ""
+
+    return explicit_mapping, dup_errors

@@ -40,7 +40,7 @@ Mid-size and enterprise manufacturers rely on sub-tier suppliers whose advance s
 
 ## Live Preview: Operational Cockpit & Audit Export
 
-### 1. Reconciliation Queue (`http://localhost:8501`)
+### 1. Reconciliation Queue (`http://localhost:8000`)
 Surfaces unmatched POs, supplier SKU/UOM conversions, short shipments, and duplicate notices alongside physical True ATP stock and production shortage exposure:
 
 ![Tonoplast Operational Reconciliation Queue](assets/screenshots/cockpit-triage.png)
@@ -65,7 +65,7 @@ docker compose up -d
 
 Starts with a clean empty workspace (`TONOPLAST_DEMO_MODE=false`): download starter templates in **Tab 3 (Import & Templates)**, upload your `.csv`/`.xlsx` sheets, or click **Load Sample Manufacturing Dataset** in **Tab 1** to explore prebuilt plant data.
 
-- **Reconciliation UI**: `http://localhost:8501`
+- **Reconciliation UI**: `http://localhost:8000`
 - **REST API & Swagger Docs**: `http://localhost:8000/docs`
 
 ### Option B: Local Python / CLI Quickstart
@@ -99,7 +99,7 @@ tonoplast audit --demo --out tonoplast_reconciliation_pack.xlsx
                                                        │
                              ┌─────────────────────────┴─────────────────────────┐
                              ▼                                                   ▼
-                   Operational UI (:8501)                              FastAPI REST API (:8000/docs)
+                   Cockpit SPA (:8000/)                              FastAPI REST API (:8000/docs)
 ```
 
 ### Key Capabilities
@@ -147,7 +147,7 @@ Extension interfaces for custom connectors, auth providers, and notification sin
 python -m pytest -v
 ```
 
-Covers UOM/SKU/date harmonization, DuckDB analytical SQL views, recursive multi-level BOM explosions, SHA-256 audit chain integrity, CSV/Excel ingestion, FastAPI REST endpoints, plugin hooks, scale benchmarks, and Streamlit cockpit rendering.
+Covers UOM/SKU/date harmonization, DuckDB analytical SQL views, recursive multi-level BOM explosions, SHA-256 audit chain integrity, CSV/Excel ingestion, FastAPI REST endpoints, plugin hooks, scale benchmarks, and React Cockpit SPA integration.
 
 ---
 

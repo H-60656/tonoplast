@@ -1,7 +1,7 @@
 export const SITE = {
   name: 'Tonoplast',
   tagline: 'Local-first operational supply chain reconciliation & 3-way AP defense.',
-  version: '0.3.0',
+  version: '0.3.1',
   license: 'MIT Open Core',
   // Set via SITE_URL env when deploying custom domain; update auditBooking when a scheduling URL or mailbox is ready.
   links: {

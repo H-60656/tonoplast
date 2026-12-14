@@ -9,9 +9,10 @@ from fastapi.testclient import TestClient
 import pandas as pd
 
 from tonoplast.api.server import create_app
-from tonoplast.app.tabs.tab_data_and_sql import UNMAPPED_COLUMN_LABEL, build_interactive_explicit_mapping
 from tonoplast.engine import TonoplastClient, reset_shared_clients
 from tonoplast.ingestion import (
+    UNMAPPED_COLUMN_LABEL,
+    build_interactive_explicit_mapping,
     build_mapping_profile,
     load_tabular_file,
     parse_mapping_profile,
@@ -717,11 +718,8 @@ def test_issue8_api_explicit_mapping_and_stock_bucket_mode(tmp_path) -> None:
         assert inv_items[0]["phantom_inventory_qty"] == 0.0
 
 
-def test_issue8_tab3_interactive_column_mapper_ui(tmp_path, monkeypatch) -> None:
-    """Covers #8: Tab 3 interactive column mapper maps arbitrary headers and commits to DuckDB."""
-    from streamlit.testing.v1 import AppTest
-
-    # Pure mapping-profile & duplicate-source guard helpers
+def test_issue8_tab3_interactive_column_mapper_ui(tmp_path) -> None:
+    """Covers #8: Tab 3 interactive column mapper preview + explicit mapping commit across CSV and multi-sheet XLSX."""
     explicit_dup, dup_errors = build_interactive_explicit_mapping(
         ["Col A", "Col B"],
         {"po_number": "Col A", "internal_part_num": "Col A", "ordered_qty": UNMAPPED_COLUMN_LABEL},
@@ -738,91 +736,97 @@ def test_issue8_tab3_interactive_column_mapper_ui(tmp_path, monkeypatch) -> None
     assert parsed_profile["stock_bucket_mode"] == "unrestricted_only"
     assert parsed_profile["explicit_mapping"]["Mat Code"] == "internal_part_num"
 
-    # End-to-end Streamlit Tab 3 interactive file upload + column mapping override + import
-    app_file = Path(__file__).resolve().parents[1] / "src" / "tonoplast" / "app" / "app.py"
-    monkeypatch.setenv("DATA_OUTPUT_DIR", str(tmp_path))
-    monkeypatch.setenv("TONOPLAST_DB_PATH", ":memory:")
-    monkeypatch.setenv("TONOPLAST_DEMO_MODE", "false")
-    reset_shared_clients()
-    try:
-        at = AppTest.from_file(str(app_file)).run(timeout=30)
-        assert not at.exception
-
-        at.selectbox(key="import_target_table").select("PURCHASE_ORDER_LINES").run(timeout=30)
-        assert not at.exception
-
+    app = create_app(data_dir=str(tmp_path), db_path=":memory:", demo_mode=False, shared=False)
+    with TestClient(app) as client:
         custom_csv = b"Doc Ref,Part Code,Qty Ordered,Due Date\n0009901,000SKU1,300,20.11.2026\n"
-        at.file_uploader(key="uploader_PURCHASE_ORDER_LINES").set_value(
-            ("custom_orders.csv", custom_csv, "text/csv")
-        ).run(timeout=30)
-        assert not at.exception
-        assert any("Map required column(s)" in err.value for err in at.error)
+        prev_res = client.post(
+            "/api/v1/ingest/PURCHASE_ORDER_LINES/preview",
+            files={"file": ("custom_orders.csv", custom_csv, "text/csv")},
+        )
+        assert prev_res.status_code == 200
+        prev = prev_res.json()
+        assert prev["is_valid"] is False
+        assert "po_number" in prev["missing_required"]
+        assert prev["sample_values"]["Doc Ref"] == "e.g. 0009901"
 
-        po_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_po_number")]
-        part_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_internal_part_num")]
-        qty_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_ordered_qty")]
-        due_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_promised_delivery_date")]
-        assert po_boxes and part_boxes and qty_boxes and due_boxes
+        po_mapping, errs = build_interactive_explicit_mapping(
+            prev["raw_columns"],
+            {
+                "po_number": "Doc Ref",
+                "internal_part_num": "Part Code",
+                "ordered_qty": "Qty Ordered",
+                "promised_delivery_date": "Due Date",
+            },
+        )
+        assert not errs
+        po_profile = build_mapping_profile("PURCHASE_ORDER_LINES", po_mapping, date_format="DD/MM/YYYY")
 
-        po_boxes[0].select("Doc Ref")
-        part_boxes[0].select("Part Code")
-        qty_boxes[0].select("Qty Ordered")
-        due_boxes[0].select("Due Date")
-        at.run(timeout=30)
-        assert not at.exception
-        assert any("Validated 1 row(s)" in s.value for s in at.success)
+        ing_res = client.post(
+            "/api/v1/ingest/PURCHASE_ORDER_LINES",
+            files={"file": ("custom_orders.csv", custom_csv, "text/csv")},
+            data={"explicit_mapping": po_profile},
+        )
+        assert ing_res.status_code == 200
+        assert ing_res.json()["rows_loaded"] == 1
 
-        import_btns = [btn for btn in at.button if btn.key and btn.key.startswith("import_btn_PURCHASE_ORDER_LINES_")]
-        assert len(import_btns) == 1
-        import_btns[0].click().run(timeout=30)
-        assert not at.exception
+        sql_po = client.post(
+            "/api/v1/sql/query",
+            json={
+                "query": "SELECT po_number, internal_part_num, ordered_qty, CAST(promised_delivery_date AS VARCHAR) AS due_dt FROM tonoplast.PURCHASE_ORDER_LINES"
+            },
+        )
+        assert sql_po.status_code == 200
+        assert sql_po.json()["rows"] == [
+            {"po_number": "0009901", "internal_part_num": "000SKU1", "ordered_qty": 300.0, "due_dt": "2026-11-20"}
+        ]
 
-        from tonoplast.engine import get_shared_client
-
-        client = get_shared_client(data_dir=str(tmp_path), db_path=":memory:", demo_mode=False)
-        rows = client.conn.execute(
-            "SELECT po_number, internal_part_num, ordered_qty, CAST(promised_delivery_date AS VARCHAR) "
-            "FROM tonoplast.PURCHASE_ORDER_LINES"
-        ).fetchall()
-        assert rows == [("0009901", "000SKU1", 300.0, "2026-11-20")]
-
-        # Also test multi-sheet Excel + stock-bucket mode radio in WAREHOUSE_INVENTORY_LEDGER
         wb_buf = BytesIO()
         with pd.ExcelWriter(wb_buf, engine="openpyxl") as writer:
             pd.DataFrame([{"Info": "Readme"}]).to_excel(writer, sheet_name="00_UPLOAD_GUIDE", index=False)
             pd.DataFrame(
                 [{"SKU_Code": "000SKU1", "Free_Stock": 400, "QA_Hold": 25}]
             ).to_excel(writer, sheet_name="Stock_Export", index=False)
-        at.selectbox(key="import_target_table").select("WAREHOUSE_INVENTORY_LEDGER").run(timeout=30)
-        at.file_uploader(key="uploader_WAREHOUSE_INVENTORY_LEDGER").set_value(
-            ("sap_stock.xlsx", wb_buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-        ).run(timeout=30)
-        assert not at.exception
 
-        sku_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_internal_part_num")]
-        qty_inv_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_wms_physical_counted_qty")]
-        hold_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_quality_hold_qty")]
-        sku_boxes[0].select("SKU_Code")
-        qty_inv_boxes[0].select("Free_Stock")
-        hold_boxes[0].select("QA_Hold")
-        bucket_radios = [r for r in at.radio if r.key and r.key.startswith("bucket_mode_WAREHOUSE_INVENTORY_LEDGER_")]
-        assert len(bucket_radios) == 1
-        bucket_radios[0].set_value("unrestricted_only")
-        at.run(timeout=30)
-        assert not at.exception
+        inv_prev = client.post(
+            "/api/v1/ingest/WAREHOUSE_INVENTORY_LEDGER/preview",
+            files={"file": ("sap_stock.xlsx", wb_buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        )
+        assert inv_prev.status_code == 200
+        inv_prev_json = inv_prev.json()
+        assert inv_prev_json["sheet_names"] == ["00_UPLOAD_GUIDE", "Stock_Export"]
+        assert inv_prev_json["selected_sheet"] == "Stock_Export"
 
-        inv_import_btns = [btn for btn in at.button if btn.key and btn.key.startswith("import_btn_WAREHOUSE_INVENTORY_LEDGER_")]
-        assert len(inv_import_btns) == 1
-        inv_import_btns[0].click().run(timeout=30)
-        assert not at.exception
+        inv_mapping, inv_errs = build_interactive_explicit_mapping(
+            inv_prev_json["raw_columns"],
+            {
+                "internal_part_num": "SKU_Code",
+                "wms_physical_counted_qty": "Free_Stock",
+                "quality_hold_qty": "QA_Hold",
+            },
+        )
+        assert not inv_errs
+        inv_profile = build_mapping_profile(
+            "WAREHOUSE_INVENTORY_LEDGER",
+            inv_mapping,
+            stock_bucket_mode="unrestricted_only",
+        )
+        inv_ing = client.post(
+            "/api/v1/ingest/WAREHOUSE_INVENTORY_LEDGER",
+            files={"file": ("sap_stock.xlsx", wb_buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+            data={"sheet_name": "Stock_Export", "explicit_mapping": inv_profile},
+        )
+        assert inv_ing.status_code == 200
 
-        inv_rows = client.conn.execute(
-            "SELECT internal_part_num, wms_physical_counted_qty, quality_hold_qty "
-            "FROM tonoplast.WAREHOUSE_INVENTORY_LEDGER"
-        ).fetchall()
-        assert inv_rows == [("000SKU1", 425.0, 25.0)]
-    finally:
-        reset_shared_clients()
+        sql_inv = client.post(
+            "/api/v1/sql/query",
+            json={
+                "query": "SELECT internal_part_num, wms_physical_counted_qty, quality_hold_qty FROM tonoplast.WAREHOUSE_INVENTORY_LEDGER"
+            },
+        )
+        assert sql_inv.status_code == 200
+        assert sql_inv.json()["rows"] == [
+            {"internal_part_num": "000SKU1", "wms_physical_counted_qty": 425.0, "quality_hold_qty": 25.0}
+        ]
 
 
 def test_issue10_three_way_ap_reconciliation_end_to_end(tmp_path) -> None:

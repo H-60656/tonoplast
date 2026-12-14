@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/kpiheader.tsx","./src/components/sidebar.tsx","./src/lib/api.ts","./src/lib/format.ts","./src/tabs/apreconciliationtab.tsx","./src/tabs/auditsqltab.tsx","./src/tabs/importmappertab.tsx","./src/tabs/inventorybomtab.tsx","./src/tabs/simulatortab.tsx","./src/tabs/triagetab.tsx"],"version":"5.9.3"}
