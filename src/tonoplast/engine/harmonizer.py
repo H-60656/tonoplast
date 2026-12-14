@@ -191,13 +191,10 @@ def normalize_uom_quantity(
     )
     if pack_match and (tgt in ea_synonyms or UOM_SYNONYM_MAP.get(tgt) in ea_synonyms):
         return round(qty * float(pack_match.group(1)), 2)
-    if (
-        pack_match
-        and UOM_SYNONYM_MAP.get(tgt, tgt) == "KG"
-        and unit_weight_kg
-        and unit_weight_kg > 0
-    ):
-        return round(qty * float(pack_match.group(1)) * float(unit_weight_kg), 2)
+    if pack_match and UOM_SYNONYM_MAP.get(tgt, tgt) == "KG":
+        if unit_weight_kg and unit_weight_kg > 0:
+            return round(qty * float(pack_match.group(1)) * float(unit_weight_kg), 2)
+        return 0.0
 
     if src in {"DZN", "DOZ", "DOZEN"} and tgt in ea_synonyms:
         return round(qty * 12.0, 2)
