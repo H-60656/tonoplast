@@ -48,7 +48,7 @@ marts = client.compute_analytical_marts()
 print("Exposure summary:", marts["financial_roi_mart"])
 print("Triage rows:", len(marts["triage_queue"]))
 
-# Export the 5-sheet Excel reconciliation pack
+# Export the 6-sheet Excel reconciliation pack
 xlsx_bytes = client.export_reconciliation_workbook()
 with open("reconciliation_pack.xlsx", "wb") as fh:
     fh.write(xlsx_bytes)
@@ -58,10 +58,10 @@ client.close()
 
 ### Key `TonoplastClient` Methods
 - `ingest_table(table_name, df, persist_csv=True)`: Replaces a table in RAM, optionally saves `<table_name>.csv`, and syncs to DuckDB.
-- `compute_analytical_marts()`: Evaluates all 5 DuckDB views (`inventory_mart`, `asn_lineage_mart`, `bom_risk_mart`, `financial_roi_mart`, `triage_queue`, `telemetry`).
+- `compute_analytical_marts()`: Evaluates all 6 DuckDB views (`inventory_mart`, `asn_lineage_mart`, `bom_risk_mart`, `financial_roi_mart`, `triage_queue`, `ap_reconciliation_mart`, `telemetry`).
 - `compute_simulation_marts(transit_delay_days=0, quarantine_defect_pct=0.0, demand_surge_multiplier=1.0)`: Evaluates session-isolated scenarios and additive waterfall attribution.
 - `approve_harmonization_override(...)` / `revert_planner_override(...)` / `get_verified_audit_ledger()`: Manages overrides with sequential SHA-256 hash chaining.
-- `export_reconciliation_workbook()`: Builds the 5-sheet `.xlsx` audit workbook in memory.
+- `export_reconciliation_workbook()`: Builds the 6-sheet `.xlsx` audit workbook in memory.
 
 ---
 

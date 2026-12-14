@@ -528,7 +528,8 @@ def test_telemetry_and_query_profiler(tmp_path) -> None:
     assert telemetry["latency_ms"] > 0
     assert telemetry["total_rows_evaluated"] >= 500
     assert telemetry["udf_engine"] == "DUCKDB_IN_PROCESS_UDFS"
-    assert len(telemetry["latency_stages_ms"]) == 6
+    assert len(telemetry["latency_stages_ms"]) == 7
+    assert "view_ap_three_way_reconciliation" in telemetry["latency_stages_ms"]
     client.close()
 
 

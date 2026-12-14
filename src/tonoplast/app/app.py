@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import os
-import tempfile
 import streamlit as st
 from PIL import Image
 
@@ -14,6 +12,7 @@ from tonoplast.app.components import (
     render_sidebar,
 )
 from tonoplast.app.tabs import (
+    render_ap_reconciliation_tab,
     render_audit_and_sql_tab,
     render_bom_horizon_tab,
     render_engine_and_import_tab,
@@ -26,9 +25,9 @@ from tonoplast.app.theme import (
     safe_float,
 )
 from tonoplast.engine import TonoplastClient, get_shared_client
-from tonoplast.engine.domain_config import parse_bool_env
+from tonoplast.engine.paths import resolve_asset_path, resolve_project_root
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+PROJECT_ROOT = resolve_project_root()
 
 __all__ = [
     "PROJECT_ROOT",
@@ -40,36 +39,25 @@ __all__ = [
 ]
 
 
-def _is_public_demo_mode() -> bool:
-    return parse_bool_env(os.getenv("TONOPLAST_PUBLIC_DEMO"), default=False)
-
-
 def get_client() -> TonoplastClient:
-    """Return a session-isolated demo client in public-demo mode, else the shared workspace client."""
-    if _is_public_demo_mode():
-        client = st.session_state.get("_tonoplast_client")
-        if client is None or getattr(client, "conn", None) is None:
-            session_dir = st.session_state.get("_tonoplast_demo_dir")
-            if not session_dir:
-                session_dir = tempfile.mkdtemp(prefix="tonoplast_demo_")
-                st.session_state["_tonoplast_demo_dir"] = session_dir
-            client = TonoplastClient(
-                data_dir=session_dir,
-                db_path=":memory:",
-                demo_mode=True,
-            )
-            client.bootstrap_schema_and_data()
-            st.session_state["_tonoplast_client"] = client
-        return client
-
+    """Return the shared persistent workspace client."""
     client = get_shared_client()
     st.session_state["_tonoplast_client"] = client
     return client
 
 
+def _is_empty_workspace(marts: dict) -> bool:
+    counts = (marts.get("telemetry", {}) or {}).get("table_row_counts", {}) or {}
+    return (
+        int(counts.get("ASN_LINES_RAW", 0)) == 0
+        and int(counts.get("PURCHASE_ORDER_LINES", 0)) == 0
+        and int(counts.get("SUPPLIER_INVOICES", 0)) == 0
+    )
+
+
 def main() -> None:
     """Main application lifecycle orchestrating workspace layout and operational tabs."""
-    logo_path = PROJECT_ROOT / "assets" / "logo.png"
+    logo_path = resolve_asset_path("logo.png")
     logo = Image.open(logo_path) if logo_path.exists() else None
     st.set_page_config(
         page_title="Tonoplast",
@@ -84,20 +72,20 @@ def main() -> None:
 
     render_sidebar(client, marts, project_root=PROJECT_ROOT)
     render_header(project_root=PROJECT_ROOT)
-    if _is_public_demo_mode():
+    if _is_empty_workspace(marts):
         st.info(
-            "Interactive Live Demo — pre-loaded with anonymized synthetic manufacturing data in an isolated browser session. "
-            "Explore all 5 operational tabs, test CSV/XLSX imports in Tab 3, or reset anytime from the sidebar."
+            "Workspace ready — open Tab 3 (3. Import & Templates) to upload your PO, GRN/ASN, Inventory, or Supplier Invoice spreadsheets, or click Load Sample Plant Data in the sidebar."
         )
     render_kpi_header(marts, client)
 
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(
+    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
         [
             "1. Reconciliation Queue",
             "2. Inventory & BOM",
             "3. Import & Templates",
             "4. What-If Planner",
             "5. Audit & SQL",
+            "6. 3-Way AP Audit",
         ]
     )
 
@@ -111,6 +99,8 @@ def main() -> None:
         render_scenario_simulator_tab(client, marts)
     with tab5:
         render_audit_and_sql_tab(client, marts, project_root=PROJECT_ROOT)
+    with tab6:
+        render_ap_reconciliation_tab(client, marts)
 
 
 if __name__ == "__main__":

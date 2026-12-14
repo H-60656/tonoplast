@@ -25,10 +25,10 @@ Tonoplast exposes a FastAPI REST API (`:8000` by default) defined in [`src/tonop
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/v1/templates?include_examples=false` | Download the 9-sheet `.xlsx` starter workbook (`00_UPLOAD_GUIDE` + 8 canonical tables). |
+| `GET` | `/api/v1/templates?include_examples=false` | Download the 10-sheet `.xlsx` starter workbook (`00_UPLOAD_GUIDE` + 9 canonical tables). |
 | `GET` | `/api/v1/templates/{table_name}?format=csv&include_example=false` | Download a blank or 1-row sample template (`format=csv` or `xlsx`). |
-| `POST` | `/api/v1/ingest/{table_name}` | Multipart `file` upload (`csv`, `xlsx`, `xlsm`). Auto-maps headers, populates defaults, persists CSV, and syncs DuckDB. Returns `422` on parse errors or missing required columns. |
-| `GET` | `/api/v1/export/reconciliation` | Download the 5-sheet `.xlsx` reconciliation & audit workbook (`tonoplast_reconciliation_pack.xlsx`). |
+| `POST` | `/api/v1/ingest/{table_name}` | Multipart `file` upload (`csv`, `xlsx`, `xlsm`) with optional `explicit_mapping` (JSON header override map or mapping profile), `stock_bucket_mode` (`gross_physical` or `unrestricted_only`), `date_format` (`DD/MM/YYYY` or `MM/DD/YYYY`), and `sheet_name`. Auto-maps headers, normalizes dates/IDs, persists CSV, and syncs DuckDB. Returns `400` on invalid mapping parameters and `422` on parse errors or missing required columns. |
+| `GET` | `/api/v1/export/reconciliation` | Download the 6-sheet `.xlsx` reconciliation & audit workbook (`tonoplast_reconciliation_pack.xlsx`). |
 
 ```bash
 # Upload an ASN spreadsheet with API key authentication
@@ -36,7 +36,7 @@ curl -X POST http://localhost:8000/api/v1/ingest/ASN_LINES_RAW \
   -H "X-API-Key: $TONOPLAST_API_KEY" \
   -F "file=@supplier_dispatches.xlsx"
 
-# Download the 5-sheet reconciliation workbook
+# Download the 6-sheet reconciliation workbook
 curl -o tonoplast_reconciliation_pack.xlsx \
   http://localhost:8000/api/v1/export/reconciliation
 ```
@@ -48,10 +48,11 @@ curl -o tonoplast_reconciliation_pack.xlsx \
 | Method | Path | Description |
 | :--- | :--- | :--- |
 | `POST` | `/api/v1/harmonize/check` | Preview SKU resolution, UOM normalization, and date parsing without modifying workspace state. |
-| `GET` | `/api/v1/summary` | Workspace exposure metrics (`exposure_summary`), query latency, and engine telemetry. |
+| `GET` | `/api/v1/summary` | Workspace exposure metrics (`exposure_summary`), `ap_summary`, query latency, and engine telemetry. |
 | `GET` | `/api/v1/triage?verdict=&limit=100` | Exception-first ASN triage queue (optional `verdict` filter, `limit` in `1..5000`). |
 | `GET` | `/api/v1/inventory` | `vw_inventory_true_atp` rows (`erp_system_on_hand_qty`, `wms_physical_counted_qty`, `phantom_inventory_qty`, `true_pickable_atp_qty`). |
 | `GET` | `/api/v1/starvation?shortages_only=false` | Multi-level BOM starvation risk rows from `vw_bom_line_starvation_risk`. |
+| `GET` | `/api/v1/ap-discrepancies?verdict=&flagged_only=false&limit=100` | 3-Way AP discrepancy audit (`PO <-> ASN/GRN <-> Supplier Invoice`) flagging `DUPLICATE_INVOICE`, `RATE_ABOVE_PO`, `INVOICE_EXCEEDS_GRN`, `UNMATCHED_PO`, and `SHORT_DELIVERY_VARIANCE`. |
 | `POST` | `/api/v1/simulate` | Run session-isolated disruption simulation (`transit_delay_days`, `quarantine_defect_pct`, `demand_surge_multiplier`) and return additive waterfall attribution. |
 
 ### `POST /api/v1/harmonize/check` Payload

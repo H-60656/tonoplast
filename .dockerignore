@@ -2,6 +2,7 @@
 .github/
 .gitignore
 .venv/
+website/
 __pycache__/
 *.pyc
 *.pyo

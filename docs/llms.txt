@@ -6,7 +6,7 @@ Tonoplast Community (MIT License) embeds DuckDB columnar SQL, Python harmonizati
 
 ## Core Capabilities
 
-- **CSV / Excel Ingestion (`src/tonoplast/ingestion/loader.py`)**: Auto-maps messy column headers across 8 operational tables (`ITEM_MASTER`, `SUPPLIER_MASTER`, `SUPPLIER_CATALOG_CROSS_REF`, `BILL_OF_MATERIALS`, `WAREHOUSE_INVENTORY_LEDGER`, `PURCHASE_ORDER_LINES`, `PRODUCTION_SCHEDULES`, `ASN_LINES_RAW`) and exports blank CSV/XLSX starter templates.
+- **CSV / Excel Ingestion (`src/tonoplast/ingestion/loader.py`)**: Auto-maps messy column headers across 9 operational tables (`ITEM_MASTER`, `SUPPLIER_MASTER`, `SUPPLIER_CATALOG_CROSS_REF`, `BILL_OF_MATERIALS`, `WAREHOUSE_INVENTORY_LEDGER`, `PURCHASE_ORDER_LINES`, `PRODUCTION_SCHEDULES`, `ASN_LINES_RAW`, `SUPPLIER_INVOICES`) and exports blank CSV/XLSX starter templates.
 - **Deterministic SKU, UOM & Date Harmonization (`src/tonoplast/engine/harmonizer.py`)**: Normalizes bulk packagings (`BOX_100`, `PK_50`, `CRATE_40`, `BAG_250`, `DZN`, `GROSS`, `PAIR`, `MT` <-> `KG` <-> `EA`), matches SKUs via exact, catalog cross-reference, hyphen-stripped, and guarded Jaro-Winkler (`>= 0.85`), and parses mixed dates (`DD/MM/YYYY`, `MM/DD/YYYY`, `YYYYMMDD`, Excel serials, Unix epochs).
 - **Analytical SQL Views (`src/tonoplast/engine/views.sql`)**:
   - `vw_inventory_true_atp`: Computes `ATP = max(0, Q_wms - Q_allocated - Q_hold)` and isolates phantom book stock.
@@ -14,7 +14,8 @@ Tonoplast Community (MIT License) embeds DuckDB columnar SQL, Python harmonizati
   - `vw_bom_line_starvation_risk`: Evaluates recursive multi-level BOM explosions (`WITH RECURSIVE`), coverage hours, and shortage exposure.
   - `vw_exposure_summary`: Summarizes unreconciled vs confirmed net shortage exposure and downtime burn in active workspace currency.
   - `vw_triage_dispatch_queue`: Surfaces unmatched POs, SKU/UOM normalization results, short shipments, missing ETA dates, and duplicates.
-- **Exports & Auditability (`src/tonoplast/engine/client.py`)**: Exports a 5-sheet `.xlsx` Reconciliation Pack (`Executive_Summary`, `ASN_Reconciliation`, `True_ATP_&_Phantom_Stock`, `BOM_Starvation_Risks`, `SHA256_Audit_Ledger`) backed by a sequential local SHA-256 override log.
+  - `vw_ap_three_way_reconciliation`: Runs 3-way AP invoice auditing (`PO <-> ASN/GRN <-> Supplier Invoice`) flagging `DUPLICATE_INVOICE`, `RATE_ABOVE_PO`, `INVOICE_EXCEEDS_GRN`, `UNMATCHED_PO`, and `SHORT_DELIVERY_VARIANCE`.
+- **Exports & Auditability (`src/tonoplast/engine/client.py`)**: Exports a 6-sheet `.xlsx` Reconciliation Pack (`Executive_Summary`, `ASN_Reconciliation`, `True_ATP_&_Phantom_Stock`, `BOM_Starvation_Risks`, `AP_3Way_Reconciliation`, `SHA256_Audit_Ledger`) backed by a sequential local SHA-256 override log.
 - **Open Core Extensions (`src/tonoplast/engine/plugins.py`)**: Defines `ConnectorPlugin`, `AuthProvider`, `NotificationSink`, `TenantContext`, and `PluginRegistry` (`tonoplast.plugins` entry points).
 
 ## Install & Run
@@ -30,16 +31,17 @@ Tonoplast Community (MIT License) embeds DuckDB columnar SQL, Python harmonizati
 - `GET /health`: Engine mode, schema, session state, upload cap, and discovered plugins.
 - `GET /api/v1/templates` / `GET /api/v1/templates/{table_name}`: Download starter CSV/XLSX upload templates.
 - `POST /api/v1/ingest/{table_name}`: Validate, auto-map, and ingest CSV/XLSX tables.
-- `GET /api/v1/triage`, `GET /api/v1/inventory`, `GET /api/v1/starvation`, `GET /api/v1/summary`: Query analytical marts.
+- `GET /api/v1/triage`, `GET /api/v1/inventory`, `GET /api/v1/starvation`, `GET /api/v1/ap-discrepancies`, `GET /api/v1/summary`: Query analytical marts.
 - `POST /api/v1/simulate`: Run additive disruption stress tests (`transit_delay_days`, `quarantine_defect_pct`, `demand_surge_multiplier`).
 - `POST /api/v1/overrides`, `DELETE /api/v1/overrides/{asn_line_id}`, `GET /api/v1/audit`: Commit/revert planner decisions on the SHA-256 audit chain.
-- `GET /api/v1/export/reconciliation`: Download the 5-sheet `.xlsx` reconciliation workbook.
+- `GET /api/v1/export/reconciliation`: Download the 6-sheet `.xlsx` reconciliation workbook.
 
 ## Documentation
 
 - [Full Technical Spec (`llms-full.txt`)](https://tonoplast-labs.github.io/tonoplast/llms-full.txt)
 - [Overview](https://tonoplast-labs.github.io/tonoplast/)
 - [Quickstart & Run Guide](https://tonoplast-labs.github.io/tonoplast/run-guide/)
+- [Case Study: 3-Way AP & Shortage Recovery](https://tonoplast-labs.github.io/tonoplast/case-studies/3-way-ap-and-shortage-recovery/)
 - [Fix Supplier SKU & UOM Drift](https://tonoplast-labs.github.io/tonoplast/guides/sku-uom-harmonization/)
 - [True ATP & Phantom Inventory](https://tonoplast-labs.github.io/tonoplast/guides/true-atp-phantom-stock/)
 - [Multi-Level BOM Starvation in SQL](https://tonoplast-labs.github.io/tonoplast/guides/bom-starvation-sql/)

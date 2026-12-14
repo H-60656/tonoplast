@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tonoplast"
-version = "0.2.0"
+version = "0.3.0"
 description = "Open-source supply chain reconciliation, SKU/UOM harmonization, and BOM shortage-risk engine."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -47,10 +47,14 @@ dependencies = [
     "uvicorn>=0.30.0",
     "python-multipart>=0.0.9",
     "python-dotenv>=1.0.1",
+    "platformdirs>=4.0.0",
 ]
 
 [project.scripts]
 tonoplast = "tonoplast.cli:main"
+
+[project.gui-scripts]
+tonoplast-desktop = "tonoplast.desktop.launcher:main"
 
 [project.urls]
 Homepage = "https://tonoplast-labs.github.io/tonoplast/"
@@ -67,13 +71,17 @@ dev = [
 docs = [
     "mkdocs-material>=9.5.0",
 ]
+desktop = [
+    "pywebview>=5.0.0",
+    "pyinstaller>=6.6.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["tonoplast*"]
 
 [tool.setuptools.package-data]
-"tonoplast" = ["engine/*.sql"]
+"tonoplast" = ["engine/*.sql", "assets/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

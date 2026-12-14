@@ -1,29 +1,43 @@
 """CSV and Excel ingestion, schema auto-mapping, and validation for Tonoplast Community."""
 
 from tonoplast.ingestion.loader import (
+    STOCK_BUCKET_MODES,
     TABLE_DESCRIPTIONS,
     TABLE_SCHEMAS,
     TEMPLATE_TABLE_ORDER,
     IngestionReport,
     auto_map_columns,
+    build_mapping_profile,
     export_all_templates_xlsx,
     export_table_template,
+    get_all_canonical_columns,
     get_template_columns,
     get_template_dataframe,
+    list_excel_sheets,
     load_tabular_file,
+    normalize_stock_bucket_mode,
+    parse_mapping_profile,
+    suggest_column_mapping,
     validate_and_prepare_table,
 )
 
 __all__ = [
+    "STOCK_BUCKET_MODES",
     "TABLE_DESCRIPTIONS",
     "TABLE_SCHEMAS",
     "TEMPLATE_TABLE_ORDER",
     "IngestionReport",
     "auto_map_columns",
+    "build_mapping_profile",
     "export_all_templates_xlsx",
     "export_table_template",
+    "get_all_canonical_columns",
     "get_template_columns",
     "get_template_dataframe",
+    "list_excel_sheets",
     "load_tabular_file",
+    "normalize_stock_bucket_mode",
+    "parse_mapping_profile",
+    "suggest_column_mapping",
     "validate_and_prepare_table",
 ]

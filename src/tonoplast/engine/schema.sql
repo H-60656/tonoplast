@@ -159,3 +159,22 @@ CREATE OR REPLACE TABLE tonoplast.POLICY_PARAMETERS (
     description               VARCHAR,
     updated_at                TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- 13. Supplier Invoices & GRN Receipt References (3-Way AP Reconciliation)
+CREATE OR REPLACE TABLE tonoplast.SUPPLIER_INVOICES (
+    invoice_line_id           VARCHAR NOT NULL PRIMARY KEY,
+    invoice_number            VARCHAR NOT NULL,
+    invoice_date              DATE,
+    supplier_id               VARCHAR NOT NULL,
+    po_number_ref             VARCHAR NOT NULL,
+    po_line_number_ref        INTEGER NOT NULL,
+    grn_number_ref            VARCHAR,
+    raw_supplier_sku          VARCHAR NOT NULL,
+    billed_qty                DOUBLE NOT NULL,
+    billed_uom                VARCHAR NOT NULL,
+    billed_unit_price         DOUBLE NOT NULL,
+    billed_line_amount        DOUBLE NOT NULL,
+    grn_received_qty          DOUBLE,
+    invoice_status            VARCHAR NOT NULL,
+    ingested_at               TIMESTAMP NOT NULL
+);

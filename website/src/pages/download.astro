@@ -1,0 +1,106 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import InstallTabs from '../components/InstallTabs.astro';
+import { SITE } from '../config/site';
+
+const targets = [
+  {
+    name: `Desktop App Bundle (Windows / macOS · v${SITE.version})`,
+    status: 'Release Bundle · GitHub',
+    statusClass: 'bg-sage-soft text-forest border-forest/25',
+    summary:
+      'Self-contained native desktop application wrapping Tonoplast + DuckDB + persistent Plant Workspaces so non-technical finance and plant users do not need Python or Docker.',
+    ctaLabel: 'Download Release Archive',
+    ctaHref: SITE.links.releases,
+  },
+  {
+    name: `Python CLI & Local Cockpit (v${SITE.version})`,
+    status: 'Available Now · PyPI',
+    statusClass: 'bg-sage-soft text-forest border-forest/25',
+    summary:
+      'Install the full reconciliation engine, REST API (:8000), headless audit CLI, and local 6-tab Cockpit UI (:8501) in seconds on Windows, macOS, or Linux.',
+    ctaLabel: 'View on PyPI',
+    ctaHref: SITE.links.pypi,
+  },
+  {
+    name: 'Self-Hosted Docker Image (GHCR)',
+    status: 'Available Now · Container',
+    statusClass: 'bg-sage-soft text-forest border-forest/25',
+    summary:
+      'Immutable Python 3.12 non-root image exposing both REST API and local web UI with persistent volume mounts for internal plant servers.',
+    ctaLabel: 'View Container Registry',
+    ctaHref: SITE.links.ghcr,
+  },
+];
+---
+
+<BaseLayout
+  title="Download & Install — Tonoplast"
+  description="Install Tonoplast v0.2.1 locally via PyPI, Docker, or source, and track the upcoming Windows/macOS Desktop Installer."
+>
+  <section class="border-b border-border grid-pattern py-14 lg:py-20">
+    <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 space-y-6">
+      <div class="inline-flex items-center gap-2 rounded-full border border-forest/25 bg-surface px-3 py-1 text-xs font-mono text-forest">
+        Release v{SITE.version} &bull; MIT License &bull; Offline-First
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-canopy">
+        Download &amp; Install Tonoplast
+      </h1>
+      <p class="max-w-2xl text-base sm:text-lg text-moss leading-relaxed">
+        Every deployment keeps all supplier spreadsheets, DuckDB state, and SHA-256 audit ledgers strictly inside your own machine or internal network.
+      </p>
+    </div>
+  </section>
+
+  <section class="py-14 lg:py-16">
+    <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 space-y-12">
+      <!-- Platform Availability Matrix -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {targets.map((item) => (
+          <div class="rounded-2xl border border-border bg-surface p-6 flex flex-col justify-between space-y-5 shadow-2xs">
+            <div class="space-y-3">
+              <span class={`inline-flex rounded-md border px-2.5 py-0.5 text-[11px] font-mono font-semibold ${item.statusClass}`}>
+                {item.status}
+              </span>
+              <h2 class="text-lg font-bold text-ink">{item.name}</h2>
+              <p class="text-sm text-moss leading-relaxed">{item.summary}</p>
+            </div>
+            <a
+              href={item.ctaHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-sm font-semibold text-forest hover:underline"
+            >
+              {item.ctaLabel} &#8599;
+            </a>
+          </div>
+        ))}
+      </div>
+
+      <!-- Copyable Commands -->
+      <div class="space-y-4">
+        <h2 class="text-2xl font-bold text-canopy">Quickstart Commands</h2>
+        <InstallTabs />
+      </div>
+
+      <!-- Production Hygiene Notice -->
+      <div class="rounded-2xl border border-border bg-surface p-6 sm:p-8 space-y-4">
+        <h2 class="text-xl font-bold text-canopy">Production Workspace Guarantees</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm text-moss leading-relaxed">
+          <div>
+            <h3 class="font-semibold text-ink mb-1">Clean Empty Startup by Default</h3>
+            <p>
+              With <code class="rounded bg-surface-muted px-1.5 py-0.5 text-xs text-ink">TONOPLAST_DEMO_MODE=false</code> (the default outside <code class="rounded bg-surface-muted px-1.5 py-0.5 text-xs text-ink">--demo</code>), Tonoplast never overwrites partial spreadsheets or injects synthetic rows into your plant database.
+            </p>
+          </div>
+          <div>
+            <h3 class="font-semibold text-ink mb-1">Need Step-by-Step Operations Docs?</h3>
+            <p>
+              See the <a href={SITE.links.runGuide} target="_blank" rel="noopener noreferrer" class="font-semibold text-forest hover:underline">Quickstart &amp; Operations Guide &#8599;</a>, <a href={SITE.links.schemas} target="_blank" rel="noopener noreferrer" class="font-semibold text-forest hover:underline">Canonical Schemas &#8599;</a>, and <a href={SITE.links.restApi} target="_blank" rel="noopener noreferrer" class="font-semibold text-forest hover:underline">REST API Reference &#8599;</a>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

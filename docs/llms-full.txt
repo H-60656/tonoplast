@@ -36,7 +36,7 @@
 
 ## 2. Ingestion Pipeline & Canonical Tables (`src/tonoplast/ingestion/loader.py`)
 
-8 uploadable tables in `TEMPLATE_TABLE_ORDER`:
+9 uploadable tables in `TEMPLATE_TABLE_ORDER`:
 
 1. `ITEM_MASTER`:
    - Required: `internal_part_num`, `part_description`, `base_uom`
@@ -62,6 +62,9 @@
 8. `ASN_LINES_RAW`:
    - Required: `po_number_ref`, `raw_supplier_sku`, `raw_shipped_qty`, `raw_shipped_uom`
    - Aliases include `line_id`, `dispatch_line_id`, `asn_no`, `asn`, `dispatch_no`, `shipment_id`, `waybill`, `vendor_id`, `vendor_code`, `supplier_code`, `po_number`, `po_no`, `po`, `purchase_order`, `po_line`, `line_number`, `line_no`, `supplier_sku`, `vendor_sku`, `part_number`, `sku`, `item_code`, `shipped_qty`, `qty`, `quantity`, `dispatch_qty`, `shipped_uom`, `uom`, `unit`, `pack_unit`, `ship_date`, `dispatch_date`, `eta_date`, `eta`, `expected_delivery`, `delivery_date`, `carrier`, `transporter`, `logistics_partner`, `vehicle_no`, `truck_no`, `lorry_no`, `channel`, `format`, `erp_status`, `etl_status`, `defect_type`, `reason`.
+9. `SUPPLIER_INVOICES`:
+   - Required: `invoice_number`, `po_number_ref`, `billed_qty`, `billed_unit_price`
+   - Aliases include `bill_line_id`, `invoice_no`, `inv_no`, `bill_no`, `bill_number`, `vendor_invoice_no`, `document_no`, `bill_date`, `posting_date`, `vendor_id`, `po_number`, `purchasing_document`, `grn_no`, `grn_number`, `receipt_no`, `invoice_qty`, `invoiced_qty`, `billed_uom`, `invoice_rate`, `rate`, `line_amount`, `invoice_amount`, `total_amount`, `grn_qty`, `received_qty`, `accepted_qty`.
 
 ---
 
@@ -85,6 +88,7 @@
 - `vw_bom_line_starvation_risk`: Recursive `WITH RECURSIVE` BOM explosion (depth <= 10 with cycle guard) computing `gross_required_qty`, `true_net_deficit_qty`, `hours_to_starvation_harmonized`, `revenue_at_risk_net`, `plant_idle_cost`, and `expedited_freight_cost`.
 - `vw_exposure_summary`: Aggregated financial exposure summary (`unreconciled_exposure`, `net_exposure`, `false_alarm_value_cleared`, `plant_idle_cost`, `contribution_margin_at_risk`, `total_stoppage_exposure`).
 - `vw_triage_dispatch_queue`: Exception-first queue assigning `operational_verdict` (`DUPLICATE_PAYLOAD_SUPPRESSED`, `UNMATCHED_PO`, `SKU_REVIEW_REQUIRED`, `INVALID_OR_MISSING_ETA`, `CRITICAL_SHORT_SHIPMENT_EXPOSED`, `FALSE_STARVATION_CLEARED_BY_UDF`, `SHORT_AGAINST_PO`, `CLEAN_MATCH`, `HARMONIZED_BUFFER_RESTORED`).
+- `vw_ap_three_way_reconciliation`: 3-way AP matching (`PO <-> ASN/GRN <-> Supplier Invoice`) flagging `DUPLICATE_INVOICE`, `RATE_ABOVE_PO`, `INVOICE_EXCEEDS_GRN`, `UNMATCHED_PO`, `SHORT_DELIVERY_VARIANCE`, and `CLEAN_3WAY_MATCH` after canonical UOM/SKU normalization.
 
 ---
 
@@ -95,6 +99,7 @@
 - `GET /api/v1/triage?verdict=&limit=100`
 - `GET /api/v1/inventory`
 - `GET /api/v1/starvation?shortages_only=false`
+- `GET /api/v1/ap-discrepancies?verdict=&flagged_only=false&limit=100`
 - `POST /api/v1/simulate`
 - `POST /api/v1/harmonize/check`
 - `POST /api/v1/ingest/{table_name}`

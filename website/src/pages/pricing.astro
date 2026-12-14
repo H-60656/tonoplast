@@ -1,0 +1,183 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../config/site';
+
+const base = import.meta.env.BASE_URL.endsWith('/')
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
+
+const tiers = [
+  {
+    name: 'Community Open Core',
+    price: '$0',
+    cadence: 'MIT License · Forever',
+    badge: 'Live Today (v0.2.1)',
+    featured: false,
+    description:
+      'Complete local DuckDB reconciliation engine, 3-Way AP audit, recursive BOM starvation views, Tab 3 Column Mapper, FastAPI server, and 6-sheet Excel export.',
+    features: [
+      '3-Way AP matching (PO ↔ GRN ↔ Invoice) + pack/weight UOM engine',
+      'True Pickable ATP & SAP MB52 unrestricted stock filtering',
+      'Multi-level recursive BOM starvation SQL views',
+      'Interactive CSV/XLSX Column Mapper + reusable JSON profiles',
+      '6-sheet verified Excel export with SHA-256 audit hash chain',
+      'CLI, Docker image, and Python SDK / REST API',
+    ],
+    ctaLabel: 'Install Free Edition',
+    ctaHref: `${base}download/`,
+    external: false,
+  },
+  {
+    name: 'Guided Pilot Onboarding',
+    price: '15-Min Audit',
+    cadence: 'Live Offline Walkthrough',
+    badge: 'Recommended First Step',
+    featured: true,
+    description:
+      'Private technical working session on one real plant export packet to map ERP spreadsheets, verify anomaly logic, and calibrate your tolerances locally.',
+    features: [
+      'Live configuration of Tab 3 Column Mapper JSON profile for your ERP exports',
+      'Validation of custom supplier UOM / pack conversions & regional dates',
+      'Side-by-side audit packet review with AP / finance team',
+      'Zero external cloud ingestion — runs directly on your machine',
+      'Pathway to publish anonymized pilot proof & scope custom connectors',
+    ],
+    ctaLabel: 'Request Pilot Audit on LinkedIn',
+    ctaHref: SITE.links.auditBooking,
+    external: true,
+  },
+  {
+    name: 'Enterprise Extensions',
+    price: 'Early Access',
+    cadence: 'Commercial Plugin Suite · Roadmap',
+    badge: 'Open Core Plugin API',
+    featured: false,
+    description:
+      'Private commercial plugins built on Tonoplast Open Core entry points (tonoplast.plugins) for multi-plant ERPs, automated alerts, and enterprise access control.',
+    features: [
+      'ConnectorPlugin adapters (SAP / TallyPrime / Zoho / NetSuite / EDI)',
+      'AuthProvider SSO (SAML/OIDC), RBAC & multi-tenant Postgres RLS',
+      'NotificationSink real-time Slack, Microsoft Teams & email exception alerts',
+      'PDF vendor invoice parsing workflows & automated rule packs',
+      'Dedicated SLA and deployment support',
+    ],
+    ctaLabel: 'Discuss Enterprise Roadmap',
+    ctaHref: SITE.links.discussions,
+    external: true,
+  },
+];
+
+const comparisonRows = [
+  ['3-Way AP, True ATP & Recursive BOM Engine', 'Included', 'Included', 'Included'],
+  ['Local DuckDB & Zero Cloud Data Retention', 'Included', 'Included', 'Self-Host / Private VPC'],
+  ['Interactive Tab 3 Mapper + 6-Sheet SHA-256 Export', 'Included', 'Configured Live', 'Included'],
+  ['Native Desktop Bundle (Windows / macOS)', `Available (v${SITE.version})`, 'Early Access', 'MSI / Signed Enterprise'],
+  ['ERP / EDI ConnectorPlugin Adapters', 'DIY via Python SDK', 'Custom Mapping Help', 'Managed Adapters'],
+  ['SSO, RBAC, Multi-Tenant RLS & Slack/Teams Alerts', 'Interface Only', 'Scoped in Pilot', 'Included'],
+];
+---
+
+<BaseLayout
+  title="Editions & Pricing — Tonoplast"
+  description="Open-Core licensing: MIT Community Edition free forever, Guided 15-minute offline pilot audit, and Enterprise plugins on the roadmap."
+>
+  <section class="border-b border-border grid-pattern py-14 lg:py-20">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 text-center space-y-4">
+      <div class="inline-flex items-center rounded-full border border-forest/25 bg-surface px-3.5 py-1 text-xs font-mono text-forest">
+        Transparent Open-Core Model
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-canopy">
+        Start free on your own spreadsheets. Scale with Enterprise connectors.
+      </h1>
+      <p class="mx-auto max-w-2xl text-base sm:text-lg text-moss leading-relaxed">
+        The reconciliation engine stays MIT Open Source forever &mdash; no telemetry, no usage tax per row, and zero cloud lock-in.
+      </p>
+    </div>
+  </section>
+
+  <section class="py-14 lg:py-20">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 space-y-16">
+      <!-- Cards -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {tiers.map((tier) => (
+          <div
+            class={`rounded-2xl p-7 flex flex-col justify-between space-y-8 border ${
+              tier.featured
+                ? 'border-forest bg-surface shadow-md ring-1 ring-forest/20'
+                : 'border-border bg-surface shadow-2xs'
+            }`}
+          >
+            <div class="space-y-4">
+              <span
+                class={`inline-flex rounded-md px-2.5 py-1 text-[11px] font-mono font-semibold ${
+                  tier.featured ? 'bg-forest text-white' : 'bg-sage-soft text-forest'
+                }`}
+              >
+                {tier.badge}
+              </span>
+              <div>
+                <h2 class="text-xl font-bold text-canopy">{tier.name}</h2>
+                <div class="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <span class="text-3xl font-extrabold text-ink whitespace-nowrap">{tier.price}</span>
+                  <span class="text-xs text-moss">{tier.cadence}</span>
+                </div>
+              </div>
+              <p class="text-sm text-moss leading-relaxed">{tier.description}</p>
+              <ul class="space-y-2.5 pt-2 text-sm text-ink">
+                {tier.features.map((feat) => (
+                  <li class="flex items-start gap-2">
+                    <span class="text-forest font-bold">&check;</span>
+                    <span>{feat}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <a
+              href={tier.ctaHref}
+              target={tier.external ? '_blank' : undefined}
+              rel={tier.external ? 'noopener noreferrer' : undefined}
+              class={`block w-full text-center rounded-xl px-4 py-3 text-sm font-semibold transition-colors ${
+                tier.featured
+                  ? 'bg-forest text-white hover:bg-canopy'
+                  : 'border border-border bg-ivory text-ink hover:border-forest'
+              }`}
+            >
+              {tier.ctaLabel} {tier.external ? '↗' : ''}
+            </a>
+          </div>
+        ))}
+      </div>
+
+      <!-- Comparison Table -->
+      <div class="space-y-4">
+        <h2 class="text-2xl font-bold text-canopy">Capability Matrix</h2>
+        <div class="overflow-x-auto rounded-2xl border border-border bg-surface">
+          <table class="min-w-full divide-y divide-border text-left text-sm">
+            <thead class="bg-surface-muted text-xs uppercase tracking-wider text-moss">
+              <tr>
+                <th class="px-5 py-3.5 font-semibold">Capability</th>
+                <th class="px-5 py-3.5 font-semibold">Community (MIT)</th>
+                <th class="px-5 py-3.5 font-semibold">Guided Pilot</th>
+                <th class="px-5 py-3.5 font-semibold">Enterprise Plugins</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-border-light">
+              {comparisonRows.map(([cap, oss, pilot, ent]) => (
+                <tr>
+                  <td class="px-5 py-3.5 font-medium text-ink">{cap}</td>
+                  <td class="px-5 py-3.5 text-moss">{oss}</td>
+                  <td class="px-5 py-3.5 text-moss">{pilot}</td>
+                  <td class="px-5 py-3.5 font-medium text-canopy">{ent}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="text-xs text-moss">
+          All Enterprise extension interfaces live cleanly in <a href={SITE.links.plugins} target="_blank" rel="noopener noreferrer" class="text-forest underline">src/tonoplast/engine/plugins.py &#8599;</a> and track the public <a href={SITE.links.roadmap} target="_blank" rel="noopener noreferrer" class="text-forest underline">ROADMAP.md &#8599;</a>.
+        </p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

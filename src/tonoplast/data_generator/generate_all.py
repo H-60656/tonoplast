@@ -7,7 +7,10 @@ from typing import Dict
 import pandas as pd
 
 from tonoplast.data_generator.erp_master_gen import build_all_erp_tables
-from tonoplast.data_generator.chaos_injector import generate_inbound_asn_chaos
+from tonoplast.data_generator.chaos_injector import (
+    generate_inbound_asn_chaos,
+    generate_supplier_invoices_chaos,
+)
 
 
 def generate_dataset(output_dir: str = "data/raw", seed: int = 202610, extra_asns: int = 480) -> Dict[str, pd.DataFrame]:
@@ -16,6 +19,7 @@ def generate_dataset(output_dir: str = "data/raw", seed: int = 202610, extra_asn
 
     tables = build_all_erp_tables(seed=seed)
     tables["ASN_LINES_RAW"] = generate_inbound_asn_chaos(tables, extra_batch_rows=extra_asns, seed=seed)
+    tables["SUPPLIER_INVOICES"] = generate_supplier_invoices_chaos(tables, seed=seed)
     tables["ASN_PLANNER_OVERRIDES"] = pd.DataFrame(
         columns=[
             "asn_line_id",

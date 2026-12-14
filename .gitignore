@@ -7,6 +7,9 @@ __pycache__/
 dist/
 build/
 site/
+node_modules/
+website/.astro/
+website/dist/
 
 # Virtual environments
 .venv/

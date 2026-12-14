@@ -262,3 +262,118 @@ def generate_inbound_asn_chaos(
         "ingested_at",
     ]
     return pd.DataFrame(curated_asns + historical_rows, columns=columns)
+
+
+def generate_supplier_invoices_chaos(
+    erp_tables: Dict[str, pd.DataFrame],
+    seed: int = 202610,
+) -> pd.DataFrame:
+    """
+    Generate deterministic synthetic vendor invoices (`SUPPLIER_INVOICES`) linked to open POs
+    and ASNs to demonstrate 3-way AP cash-leak detection:
+      - `RATE_ABOVE_PO` (unit price inflation, including pack-UOM and weight-UOM bills)
+      - `INVOICE_EXCEEDS_GRN` (over-billing full PO qty when only partial shipment arrived)
+      - `DUPLICATE_INVOICE` (identical vendor invoice submitted twice)
+      - `UNMATCHED_PO` (invoice referencing unknown PO)
+      - `SHORT_DELIVERY_VARIANCE` (honest partial bill on short shipment)
+      - `CLEAN_3WAY_MATCH` (including BOX_200 and MT UOM invoices billed at fair PO unit price)
+    """
+    del erp_tables, seed
+    inv_day = REFERENCE_MONDAY.date() + timedelta(days=1)
+    ingested_ts = REFERENCE_MONDAY + timedelta(hours=8)
+
+    rows = [
+        # 1. PO-2026-8801 (Ordered 3000 EA @ 420; GRN received 22 BOX_100 = 2200 EA)
+        # Vendor bills full 3000 EA -> 800 EA over-billed = 336,000 blocked (INVOICE_EXCEEDS_GRN)
+        (
+            "INV-L-9001", "VINV-2026-9001", inv_day, "SUP-T2-204", "PO-2026-8801", 1,
+            "ASN-FBD-7741", "6204ZZ", 3000.0, "EA", 420.00, 1260000.00, None,
+            "PENDING_AP_AUDIT", ingested_ts,
+        ),
+        # 2. PO-2026-8802 (Ordered 10000 EA @ 68; GRN received 26 BAG_250 = 6500 EA)
+        # Vendor bills 26 BAG_250 @ 19,000/BAG_250 (76.00/EA vs PO 68.00/EA) -> 52,000 blocked (RATE_ABOVE_PO)
+        (
+            "INV-L-9002", "VINV-2026-9002", inv_day, "SUP-T2-203", "PO-2026-8802", 1,
+            "ASN-TLG-3310", "M12X15-HT-109", 26.0, "BAG_250", 19000.00, 494000.00, None,
+            "PENDING_AP_AUDIT", ingested_ts + timedelta(minutes=5),
+        ),
+        # 3. PO-2026-8804 (Ordered 200 EA @ 28500; GRN received 200 EA) -> CLEAN_3WAY_MATCH
+        (
+            "INV-L-9003", "VINV-2026-9003", inv_day, "SUP-T1-101", "PO-2026-8804", 1,
+            "ASN-BFG-1009", "ENG-CRK-5140-01", 200.0, "EA", 28500.00, 5700000.00, None,
+            "PENDING_AP_AUDIT", ingested_ts + timedelta(minutes=10),
+        ),
+        # 4. Duplicate resubmission of VINV-2026-9003 -> 5,700,000 blocked (DUPLICATE_INVOICE)
+        (
+            "INV-L-9004", "VINV-2026-9003", inv_day + timedelta(days=1), "SUP-T1-101", "PO-2026-8804", 1,
+            "ASN-BFG-1009", "ENG-CRK-5140-01", 200.0, "EA", 28500.00, 5700000.00, None,
+            "PENDING_AP_AUDIT", ingested_ts + timedelta(hours=24),
+        ),
+        # 5. PO-2026-8806 (Ordered 1000 EA @ 8900; GRN received 1000 EA)
+        # Vendor bills 1000 EA @ 9450 -> 550,000 blocked (RATE_ABOVE_PO)
+        (
+            "INV-L-9005", "VINV-2026-9005", inv_day, "SUP-T2-206", "PO-2026-8806", 1,
+            "ASN-MNS-4012", "ENG-INJ-PZO-22", 1000.0, "EA", 9450.00, 9450000.00, None,
+            "PENDING_AP_AUDIT", ingested_ts + timedelta(minutes=15),
+        ),
+        # 6. PO-2026-8803 (Ordered 2000 EA @ 2450; Split ASNs delivered 600 + 500 = 1100 EA)
+        # Vendor honestly bills 1100 EA @ 2450 -> 0 disputed, flagged SHORT_DELIVERY_VARIANCE
+        (
+            "INV-L-9006", "VINV-2026-9006", inv_day, "SUP-T2-202", "PO-2026-8803", 1,
+            "ASN-RJK-5501A, ASN-RJK-5501B", "42CR-CONROD-04", 1100.0, "EA", 2450.00, 2695000.00, None,
+            "PENDING_AP_AUDIT", ingested_ts + timedelta(minutes=20),
+        ),
+        # 7. PO-2026-8810 (Ordered 600 EA @ 6200; GRN received 3.312 MT = 180 EA)
+        # Vendor bills full 600 EA -> 420 EA over-billed = 2,604,000 blocked (INVOICE_EXCEEDS_GRN)
+        (
+            "INV-L-9007", "VINV-2026-9007", inv_day, "SUP-T2-207", "PO-2026-8810", 1,
+            "ASN-SND-2044", "DUC-HUB-14", 600.0, "EA", 6200.00, 3720000.00, None,
+            "PENDING_AP_AUDIT", ingested_ts + timedelta(minutes=25),
+        ),
+        # 8. PO-2026-8812 (Ordered 2000 EA @ 195; GRN received 10 BOX_200 = 2000 EA)
+        # Vendor bills 10 BOX_200 @ 39,000/BOX_200 (195/EA) -> CLEAN_3WAY_MATCH
+        (
+            "INV-L-9008", "VINV-2026-9008", inv_day, "SUP-T3-302", "PO-2026-8812", 1,
+            "ASN-AMB-0912", "FKM85SEAL", 10.0, "BOX_200", 39000.00, 390000.00, None,
+            "PENDING_AP_AUDIT", ingested_ts + timedelta(minutes=30),
+        ),
+        # 9. PO-2026-8813 (Ordered 5000 KG @ 310; GRN received 3.15 MT = 3150 KG)
+        # Vendor bills 4.0 MT (4000 KG) @ 335,000/MT (335/KG) -> 284,750 qty + 78,750 rate = 363,500 blocked (RATE_ABOVE_PO)
+        (
+            "INV-L-9009", "VINV-2026-9009", inv_day, "SUP-T2-208", "PO-2026-8813", 1,
+            "ASN-CHK-7710", "STA-LAM-01-SIL", 4.0, "MT", 335000.00, 1340000.00, None,
+            "PENDING_AP_AUDIT", ingested_ts + timedelta(minutes=35),
+        ),
+        # 10. Unmatched PO invoice -> 185,000 blocked (UNMATCHED_PO)
+        (
+            "INV-L-9010", "VINV-2026-9010", inv_day, "SUP-T3-304", "PO-2026-9999-UNLINKED", 1,
+            "", "CST-MANIFOLD-99", 50.0, "EA", 3700.00, 185000.00, None,
+            "PENDING_AP_AUDIT", ingested_ts + timedelta(minutes=40),
+        ),
+        # 11. PO-2026-8816 (Ordered 10000 KG @ 118; GRN received 10.0 MT = 10000 KG)
+        # Vendor bills 10.0 MT @ 118,000/MT (118/KG) -> CLEAN_3WAY_MATCH
+        (
+            "INV-L-9011", "VINV-2026-9011", inv_day, "SUP-T3-301", "PO-2026-8816", 1,
+            "ASN-KHD-0319", "42CRMO4-BILLET", 10.0, "MT", 118000.00, 1180000.00, None,
+            "PENDING_AP_AUDIT", ingested_ts + timedelta(minutes=45),
+        ),
+    ]
+
+    columns = [
+        "invoice_line_id",
+        "invoice_number",
+        "invoice_date",
+        "supplier_id",
+        "po_number_ref",
+        "po_line_number_ref",
+        "grn_number_ref",
+        "raw_supplier_sku",
+        "billed_qty",
+        "billed_uom",
+        "billed_unit_price",
+        "billed_line_amount",
+        "grn_received_qty",
+        "invoice_status",
+        "ingested_at",
+    ]
+    return pd.DataFrame(rows, columns=columns)
