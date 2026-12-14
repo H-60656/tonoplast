@@ -9,9 +9,10 @@ simulations, planner override commits/rollbacks, and audit verification.
 from __future__ import annotations
 
 import hmac
+import json
 import os
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -22,9 +23,12 @@ from tonoplast.engine.harmonizer import (
     resolve_supplier_sku,
 )
 from tonoplast.ingestion import (
+    TABLE_SCHEMAS,
     export_all_templates_xlsx,
     export_table_template,
     load_tabular_file,
+    normalize_stock_bucket_mode,
+    parse_mapping_profile,
     validate_and_prepare_table,
 )
 
@@ -124,7 +128,7 @@ def create_app(
             "Open-source inbound supplier reconciliation, SKU/UOM harmonization, "
             "True ATP inventory, and BOM shortage-risk API."
         ),
-        version="0.2.0",
+        version="0.2.1",
         docs_url="/docs",
         redoc_url="/redoc",
     )
@@ -203,6 +207,7 @@ def create_app(
             "compute_source": marts["compute_source"],
             "query_latency_ms": marts["query_latency_ms"],
             "exposure_summary": marts["financial_roi_mart"],
+            "ap_summary": marts.get("ap_summary", {}),
             "telemetry": marts["telemetry"],
         }
 
@@ -238,6 +243,33 @@ def create_app(
         return {
             "count": len(df),
             "items": _df_records(df),
+        }
+
+    @v1.get("/ap-discrepancies", tags=["AP Reconciliation"])
+    def get_ap_discrepancies(
+        verdict: Optional[str] = Query(
+            None,
+            description="Filter by ap_verdict (DUPLICATE_INVOICE, RATE_ABOVE_PO, INVOICE_EXCEEDS_GRN, SHORT_DELIVERY_VARIANCE, UNMATCHED_PO, CLEAN_3WAY_MATCH)",
+        ),
+        flagged_only: bool = False,
+        limit: int = Query(100, ge=1, le=5000),
+    ) -> Dict[str, Any]:
+        marts = client.compute_analytical_marts()
+        df = marts.get("ap_reconciliation_mart")
+        if df is not None and len(df) > 0:
+            if flagged_only:
+                df = df[df["ap_verdict"] != "CLEAN_3WAY_MATCH"]
+            if verdict:
+                df = df[df["ap_verdict"] == verdict]
+            count = len(df)
+            items = _df_records(df.head(limit))
+        else:
+            count = 0
+            items = []
+        return {
+            "count": count,
+            "summary": marts.get("ap_summary", {}),
+            "items": items,
         }
 
     @v1.post("/simulate", tags=["Simulation"])
@@ -325,13 +357,70 @@ def create_app(
     @v1.post("/ingest/{table_name}", tags=["Ingestion"])
     async def ingest_file(
         table_name: str,
+        request: Request,
         file: UploadFile = File(...),
+        explicit_mapping: Optional[str] = Form(
+            None,
+            description="Optional JSON object (or mapping profile) mapping source column headers to canonical columns.",
+        ),
+        stock_bucket_mode: Optional[str] = Form(
+            None,
+            description="Optional inventory bucket mode: 'gross_physical' (default) or 'unrestricted_only'.",
+        ),
+        date_format: Optional[str] = Form(
+            None,
+            description="Optional ambiguous date preference: 'DD/MM/YYYY' (default) or 'MM/DD/YYYY'.",
+        ),
+        sheet_name: Optional[str] = Form(
+            None,
+            description="Optional Excel worksheet name (defaults to first sheet).",
+        ),
         _: None = Depends(require_write_access),
     ) -> Dict[str, Any]:
+        raw_mapping = explicit_mapping if explicit_mapping is not None else request.query_params.get("explicit_mapping")
+        raw_bucket_mode = (
+            stock_bucket_mode if stock_bucket_mode is not None else request.query_params.get("stock_bucket_mode")
+        )
+        raw_date_fmt = date_format if date_format is not None else request.query_params.get("date_format")
+        raw_sheet = sheet_name if sheet_name is not None else request.query_params.get("sheet_name")
+
+        parsed_mapping: Optional[Dict[str, str]] = None
+        resolved_bucket_mode = "gross_physical"
+        resolved_date_fmt = "DD/MM/YYYY"
+
+        table_key = table_name.upper()
+        if table_key not in TABLE_SCHEMAS:
+            raise HTTPException(status_code=400, detail=f"Unsupported target table '{table_name}'")
+
+        if raw_mapping is not None and str(raw_mapping).strip():
+            try:
+                profile = parse_mapping_profile(str(raw_mapping), target_table=table_key)
+            except (json.JSONDecodeError, ValueError) as exc:
+                raise HTTPException(status_code=400, detail=f"Invalid explicit_mapping: {exc}") from exc
+            parsed_mapping = profile["explicit_mapping"]
+            resolved_bucket_mode = profile.get("stock_bucket_mode", resolved_bucket_mode)
+            resolved_date_fmt = profile.get("date_format", resolved_date_fmt)
+
+        if raw_bucket_mode is not None and str(raw_bucket_mode).strip():
+            try:
+                resolved_bucket_mode = normalize_stock_bucket_mode(raw_bucket_mode)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        if raw_date_fmt is not None and str(raw_date_fmt).strip():
+            resolved_date_fmt = str(raw_date_fmt).strip()
+
         content = await _read_bounded_upload(file, max_upload_bytes, resolved_upload_mb)
         try:
-            raw_df = load_tabular_file(content, filename=file.filename)
-            report = validate_and_prepare_table(raw_df, target_table=table_name)
+            sheet_arg: str | int = str(raw_sheet).strip() if raw_sheet and str(raw_sheet).strip() else 0
+            raw_df = load_tabular_file(content, filename=file.filename, sheet_name=sheet_arg)
+            report = validate_and_prepare_table(
+                raw_df,
+                target_table=table_key,
+                explicit_mapping=parsed_mapping,
+                stock_bucket_mode=resolved_bucket_mode,
+                date_format=resolved_date_fmt,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
@@ -358,6 +447,7 @@ def create_app(
             "table_name": report.table_name,
             "rows_loaded": rows,
             "mapped_columns": report.mapped_columns,
+            "stock_bucket_mode": resolved_bucket_mode,
             "warnings": report.warnings,
             "state_version": client.state_version,
         }

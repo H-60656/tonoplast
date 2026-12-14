@@ -3,11 +3,20 @@
 from __future__ import annotations
 
 from io import BytesIO
+import json
+from pathlib import Path
 from fastapi.testclient import TestClient
 import pandas as pd
 
 from tonoplast.api.server import create_app
-from tonoplast.ingestion import load_tabular_file, validate_and_prepare_table
+from tonoplast.app.tabs.tab_data_and_sql import UNMAPPED_COLUMN_LABEL, build_interactive_explicit_mapping
+from tonoplast.engine import TonoplastClient, reset_shared_clients
+from tonoplast.ingestion import (
+    build_mapping_profile,
+    load_tabular_file,
+    parse_mapping_profile,
+    validate_and_prepare_table,
+)
 
 
 def test_csv_and_excel_ingestion_auto_mapping(tmp_path) -> None:
@@ -206,13 +215,14 @@ def test_empty_workspace_templates_and_shared_api_ui_sync(tmp_path) -> None:
             # No synthetic demo CSVs written into empty data_dir
             assert not (tmp_path / "asn_lines_raw.csv").exists()
 
-            # Starter workbook contains guide + 8 currency-neutral template sheets
+            # Starter workbook contains guide + 9 currency-neutral template sheets
             r_all_tpl = client.get("/api/v1/templates")
             assert r_all_tpl.status_code == 200
             wb = load_workbook(BytesIO(r_all_tpl.content))
             assert "00_UPLOAD_GUIDE" in wb.sheetnames
             assert "ASN_LINES_RAW" in wb.sheetnames
-            assert len(wb.sheetnames) == 9
+            assert "SUPPLIER_INVOICES" in wb.sheetnames
+            assert len(wb.sheetnames) == 10
             item_headers = [c.value for c in wb["ITEM_MASTER"][1]]
             assert "standard_cost" in item_headers
             assert "standard_cost_inr" not in item_headers
@@ -290,6 +300,7 @@ def test_reconciliation_workbook_export_and_endpoint(tmp_path) -> None:
             "ASN_Reconciliation",
             "True_ATP_&_Phantom_Stock",
             "BOM_Starvation_Risks",
+            "AP_3Way_Reconciliation",
             "SHA256_Audit_Ledger",
         ]
         summary_vals = {
@@ -299,21 +310,25 @@ def test_reconciliation_workbook_export_and_endpoint(tmp_path) -> None:
         assert summary_vals["Local Integrity Hash Chain"] == "VERIFIED"
         assert summary_vals["Exceptions Queued"] == 13
         assert summary_vals["Total ASNs Evaluated"] >= 13
+        # Resolving ASN-L-9011 to 600 EA clears INV-L-9007's 2,604,000 GRN excess (9,790,500 -> 7,186,500)
+        assert summary_vals["Blocked AP Cash Leak"] == 7186500.0
 
         asn_headers = [c.value for c in wb["ASN_Reconciliation"][1]]
         assert "qty_variance" in asn_headers
         assert wb["ASN_Reconciliation"].max_row == 14
+        assert wb["AP_3Way_Reconciliation"].max_row == 12
         assert wb["SHA256_Audit_Ledger"].max_row >= 2
 
-    # 2. Empty workspace produces valid 5-sheet workbook with 0 data rows cleanly
+    # 2. Empty workspace produces valid 6-sheet workbook with 0 data rows cleanly
     api_empty = create_app(data_dir=str(tmp_path / "empty"), db_path=":memory:", demo_mode=False, shared=False)
     with TestClient(api_empty) as client:
         r_empty_exp = client.get("/api/v1/export/reconciliation")
         assert r_empty_exp.status_code == 200
         wb_empty = load_workbook(BytesIO(r_empty_exp.content))
-        assert len(wb_empty.sheetnames) == 5
+        assert len(wb_empty.sheetnames) == 6
         assert wb_empty["ASN_Reconciliation"].max_row == 1
         assert wb_empty["BOM_Starvation_Risks"].max_row == 1
+        assert wb_empty["AP_3Way_Reconciliation"].max_row == 1
         assert wb_empty["SHA256_Audit_Ledger"].max_row == 1
 
 
@@ -522,3 +537,375 @@ def test_sap_mb52_and_me2n_round_trip(tmp_path) -> None:
             ("4500000101", "MAT-SAP-1001", 500.0, "EA", "2026-11-15"),
             ("4500000102", "MAT-SAP-1002", 250.0, "KG", "2026-11-20"),
         ]
+
+
+def test_issue7_regional_dates_string_ids_and_duplicate_aliases(tmp_path) -> None:
+    """Covers #7: regional DATE normalization, leading-zero / .0 ID preservation, and duplicate alias safety."""
+    # 1. Regional dates (DD.MM.YYYY, DD/MM/YYYY, and invalid date fallback) insert cleanly into DuckDB DATE columns
+    po_df = pd.DataFrame(
+        [
+            {
+                "Purchasing Document": 4500000101.0,
+                "Material": "000010004521",
+                "Open Quantity": 500,
+                "Order Date": "01/11/2026",
+                "Delivery Date": "15.11.2026",
+            },
+            {
+                "Purchasing Document": None,
+                "Material": "0001",
+                "Open Quantity": 100,
+                "Order Date": "2026-11-02",
+                "Delivery Date": "TBD",
+            },
+        ]
+    )
+    rep_po = validate_and_prepare_table(po_df, "PURCHASE_ORDER_LINES")
+    assert rep_po.is_valid is True
+    assert rep_po.dataframe.iloc[0]["po_number"] == "4500000101"
+    assert rep_po.dataframe.iloc[0]["internal_part_num"] == "000010004521"
+    assert rep_po.dataframe.iloc[1]["po_number"] == ""
+    assert rep_po.dataframe.iloc[1]["internal_part_num"] == "0001"
+    assert rep_po.dataframe.iloc[0]["order_date"] == "2026-11-01"
+    assert rep_po.dataframe.iloc[0]["promised_delivery_date"] == "2026-11-15"
+    assert rep_po.dataframe.iloc[1]["order_date"] == "2026-11-02"
+    assert pd.isna(rep_po.dataframe.iloc[1]["promised_delivery_date"])
+    assert any("promised_delivery_date" in w and "unparseable" in w for w in rep_po.warnings)
+
+    client = TonoplastClient(data_dir=str(tmp_path), db_path=":memory:", demo_mode=False)
+    try:
+        client.bootstrap_schema_and_data()
+        assert client.ingest_table("PURCHASE_ORDER_LINES", rep_po.dataframe) == 2
+        db_po = client.conn.execute(
+            "SELECT po_number, internal_part_num, CAST(order_date AS VARCHAR), CAST(promised_delivery_date AS VARCHAR) "
+            "FROM tonoplast.PURCHASE_ORDER_LINES ORDER BY internal_part_num"
+        ).fetchall()
+        assert db_po == [
+            ("4500000101", "000010004521", "2026-11-01", "2026-11-15"),
+            ("", "0001", "2026-11-02", None),
+        ]
+
+        # 2. Leading zeros preserved when loaded via CSV (BOM + semicolon) and Excel
+        bom_semi_csv = (
+            "\ufeffpo_number;internal_part_num;ordered_qty;promised_delivery_date\n"
+            "0004500009;000010004521;75;22.11.2026\n"
+        ).encode("utf-8")
+        raw_semi = load_tabular_file(bom_semi_csv, filename="eu_po.csv")
+        rep_semi = validate_and_prepare_table(raw_semi, "PURCHASE_ORDER_LINES")
+        assert rep_semi.is_valid is True
+        assert rep_semi.dataframe.iloc[0]["po_number"] == "0004500009"
+        assert rep_semi.dataframe.iloc[0]["internal_part_num"] == "000010004521"
+        assert rep_semi.dataframe.iloc[0]["promised_delivery_date"] == "2026-11-22"
+
+        # 3. SUPPLIER_CATALOG_CROSS_REF regional effective_date and string boolean coercion
+        xref_csv = (
+            b"supplier_id,supplier_part_num,internal_part_num,is_active,effective_date\n"
+            b"0012,V-001,000010004521,false,15.11.2026\n"
+        )
+        rep_xref = validate_and_prepare_table(load_tabular_file(xref_csv, filename="xref.csv"), "SUPPLIER_CATALOG_CROSS_REF")
+        assert rep_xref.is_valid is True
+        assert rep_xref.dataframe.iloc[0]["supplier_id"] == "0012"
+        assert bool(rep_xref.dataframe.iloc[0]["is_active"]) is False
+        assert rep_xref.dataframe.iloc[0]["effective_date"] == "2026-11-15"
+        assert client.ingest_table("SUPPLIER_CATALOG_CROSS_REF", rep_xref.dataframe) == 1
+    finally:
+        client.close()
+
+    # 4. Duplicate mapped aliases never produce duplicate columns or crash validation
+    dup_df = pd.DataFrame(
+        [{"Material": "0001", "Storage Location": "SL1", "Location": "LOC1", "Unrestricted": 10}]
+    )
+    rep_dup = validate_and_prepare_table(dup_df, "WAREHOUSE_INVENTORY_LEDGER")
+    assert rep_dup.is_valid is True
+    assert rep_dup.dataframe.columns.is_unique
+    assert rep_dup.dataframe.iloc[0]["storage_bin_id"] == "SL1"
+    assert any("Location" in w and "storage_bin_id" in w for w in rep_dup.warnings)
+
+    # Exact canonical column wins over alias regardless of column order
+    dup_exact = pd.DataFrame(
+        [{"Material": "0001", "Location": "LOC1", "storage_bin_id": "BIN-EXACT", "Unrestricted": 10}]
+    )
+    rep_exact = validate_and_prepare_table(dup_exact, "WAREHOUSE_INVENTORY_LEDGER")
+    assert rep_exact.is_valid is True
+    assert rep_exact.dataframe.columns.is_unique
+    assert rep_exact.dataframe.iloc[0]["storage_bin_id"] == "BIN-EXACT"
+
+
+def test_issue8_api_explicit_mapping_and_stock_bucket_mode(tmp_path) -> None:
+    """Covers #8: POST /api/v1/ingest explicit_mapping overrides, validation errors, and unrestricted stock mode."""
+    api = create_app(data_dir=str(tmp_path), db_path=":memory:", demo_mode=False, shared=False)
+    custom_po_csv = (
+        b"Vendor Order Ref,Material Num,Order Qty,Expected Date\n"
+        b"000450000101,000010004521,250,15.11.2026\n"
+    )
+    with TestClient(api) as client:
+        # Without explicit_mapping, unknown headers fail cleanly with 422
+        r_fail = client.post(
+            "/api/v1/ingest/PURCHASE_ORDER_LINES",
+            files={"file": ("custom_po.csv", custom_po_csv, "text/csv")},
+        )
+        assert r_fail.status_code == 422
+
+        # Invalid explicit_mapping returns 400
+        r_bad_json = client.post(
+            "/api/v1/ingest/PURCHASE_ORDER_LINES",
+            files={"file": ("custom_po.csv", custom_po_csv, "text/csv")},
+            data={"explicit_mapping": "{bad-json"},
+        )
+        assert r_bad_json.status_code == 400
+
+        r_bad_col = client.post(
+            "/api/v1/ingest/PURCHASE_ORDER_LINES",
+            files={"file": ("custom_po.csv", custom_po_csv, "text/csv")},
+            data={"explicit_mapping": json.dumps({"Vendor Order Ref": "nonexistent_column"})},
+        )
+        assert r_bad_col.status_code == 400
+
+        # Valid explicit_mapping succeeds without modifying loader.py aliases
+        mapping = {
+            "Vendor Order Ref": "po_number",
+            "Material Num": "internal_part_num",
+            "Order Qty": "ordered_qty",
+            "Expected Date": "promised_delivery_date",
+        }
+        r_ok = client.post(
+            "/api/v1/ingest/PURCHASE_ORDER_LINES",
+            files={"file": ("custom_po.csv", custom_po_csv, "text/csv")},
+            data={"explicit_mapping": json.dumps(mapping)},
+        )
+        assert r_ok.status_code == 200
+        assert r_ok.json()["rows_loaded"] == 1
+        assert client.get("/api/v1/summary").status_code == 200
+
+        po_rows = api.state.client.conn.execute(
+            "SELECT po_number, internal_part_num, ordered_qty, CAST(promised_delivery_date AS VARCHAR) "
+            "FROM tonoplast.PURCHASE_ORDER_LINES"
+        ).fetchall()
+        assert po_rows == [("000450000101", "000010004521", 250.0, "2026-11-15")]
+
+        # Stock-bucket mode: unrestricted_only avoids double-subtracting disjoint QA holds
+        item_csv = b"internal_part_num,part_description,base_uom\nMAT-SAP-1001,Bearing,EA\n"
+        assert (
+            client.post("/api/v1/ingest/ITEM_MASTER", files={"file": ("items.csv", item_csv, "text/csv")}).status_code
+            == 200
+        )
+
+        mb52_csv = (
+            b"Material,Plant,Storage Location,Unrestricted,In Quality Insp.\n"
+            b"MAT-SAP-1001,PLT-01,SLOC-A1,1250,40\n"
+        )
+        r_bad_mode = client.post(
+            "/api/v1/ingest/WAREHOUSE_INVENTORY_LEDGER",
+            files={"file": ("mb52.csv", mb52_csv, "text/csv")},
+            data={"stock_bucket_mode": "invalid_mode"},
+        )
+        assert r_bad_mode.status_code == 400
+
+        r_inv = client.post(
+            "/api/v1/ingest/WAREHOUSE_INVENTORY_LEDGER",
+            files={"file": ("mb52.csv", mb52_csv, "text/csv")},
+            data={"stock_bucket_mode": "unrestricted_only"},
+        )
+        assert r_inv.status_code == 200
+        assert r_inv.json()["stock_bucket_mode"] == "unrestricted_only"
+
+        inv_items = client.get("/api/v1/inventory").json()["items"]
+        assert len(inv_items) == 1
+        assert inv_items[0]["wms_physical_counted_qty"] == 1290.0
+        assert inv_items[0]["quality_hold_qty"] == 40.0
+        assert inv_items[0]["true_pickable_atp_qty"] == 1250.0
+        assert inv_items[0]["phantom_inventory_qty"] == 0.0
+
+
+def test_issue8_tab3_interactive_column_mapper_ui(tmp_path, monkeypatch) -> None:
+    """Covers #8: Tab 3 interactive column mapper maps arbitrary headers and commits to DuckDB."""
+    from streamlit.testing.v1 import AppTest
+
+    # Pure mapping-profile & duplicate-source guard helpers
+    explicit_dup, dup_errors = build_interactive_explicit_mapping(
+        ["Col A", "Col B"],
+        {"po_number": "Col A", "internal_part_num": "Col A", "ordered_qty": UNMAPPED_COLUMN_LABEL},
+    )
+    assert len(dup_errors) == 1
+    assert explicit_dup["Col B"] == ""
+
+    profile_raw = build_mapping_profile(
+        "WAREHOUSE_INVENTORY_LEDGER",
+        {"Mat Code": "internal_part_num", "Free Stock": "wms_physical_counted_qty"},
+        stock_bucket_mode="unrestricted_only",
+    )
+    parsed_profile = parse_mapping_profile(profile_raw, target_table="WAREHOUSE_INVENTORY_LEDGER")
+    assert parsed_profile["stock_bucket_mode"] == "unrestricted_only"
+    assert parsed_profile["explicit_mapping"]["Mat Code"] == "internal_part_num"
+
+    # End-to-end Streamlit Tab 3 interactive file upload + column mapping override + import
+    app_file = Path(__file__).resolve().parents[1] / "src" / "tonoplast" / "app" / "app.py"
+    monkeypatch.setenv("DATA_OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("TONOPLAST_DB_PATH", ":memory:")
+    monkeypatch.setenv("TONOPLAST_DEMO_MODE", "false")
+    monkeypatch.setenv("TONOPLAST_PUBLIC_DEMO", "false")
+    reset_shared_clients()
+    try:
+        at = AppTest.from_file(str(app_file)).run(timeout=30)
+        assert not at.exception
+
+        at.selectbox(key="import_target_table").select("PURCHASE_ORDER_LINES").run(timeout=30)
+        assert not at.exception
+
+        custom_csv = b"Doc Ref,Part Code,Qty Ordered,Due Date\n0009901,000SKU1,300,20.11.2026\n"
+        at.file_uploader(key="uploader_PURCHASE_ORDER_LINES").set_value(
+            ("custom_orders.csv", custom_csv, "text/csv")
+        ).run(timeout=30)
+        assert not at.exception
+        assert any("Map required column(s)" in err.value for err in at.error)
+
+        po_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_po_number")]
+        part_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_internal_part_num")]
+        qty_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_ordered_qty")]
+        due_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_promised_delivery_date")]
+        assert po_boxes and part_boxes and qty_boxes and due_boxes
+
+        po_boxes[0].select("Doc Ref")
+        part_boxes[0].select("Part Code")
+        qty_boxes[0].select("Qty Ordered")
+        due_boxes[0].select("Due Date")
+        at.run(timeout=30)
+        assert not at.exception
+        assert any("Validated 1 row(s)" in s.value for s in at.success)
+
+        import_btns = [btn for btn in at.button if btn.key and btn.key.startswith("import_btn_PURCHASE_ORDER_LINES_")]
+        assert len(import_btns) == 1
+        import_btns[0].click().run(timeout=30)
+        assert not at.exception
+
+        from tonoplast.engine import get_shared_client
+
+        client = get_shared_client(data_dir=str(tmp_path), db_path=":memory:", demo_mode=False)
+        rows = client.conn.execute(
+            "SELECT po_number, internal_part_num, ordered_qty, CAST(promised_delivery_date AS VARCHAR) "
+            "FROM tonoplast.PURCHASE_ORDER_LINES"
+        ).fetchall()
+        assert rows == [("0009901", "000SKU1", 300.0, "2026-11-20")]
+
+        # Also test multi-sheet Excel + stock-bucket mode radio in WAREHOUSE_INVENTORY_LEDGER
+        wb_buf = BytesIO()
+        with pd.ExcelWriter(wb_buf, engine="openpyxl") as writer:
+            pd.DataFrame([{"Info": "Readme"}]).to_excel(writer, sheet_name="00_UPLOAD_GUIDE", index=False)
+            pd.DataFrame(
+                [{"SKU_Code": "000SKU1", "Free_Stock": 400, "QA_Hold": 25}]
+            ).to_excel(writer, sheet_name="Stock_Export", index=False)
+        at.selectbox(key="import_target_table").select("WAREHOUSE_INVENTORY_LEDGER").run(timeout=30)
+        at.file_uploader(key="uploader_WAREHOUSE_INVENTORY_LEDGER").set_value(
+            ("sap_stock.xlsx", wb_buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        ).run(timeout=30)
+        assert not at.exception
+
+        sku_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_internal_part_num")]
+        qty_inv_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_wms_physical_counted_qty")]
+        hold_boxes = [sb for sb in at.selectbox if sb.key and sb.key.endswith("_quality_hold_qty")]
+        sku_boxes[0].select("SKU_Code")
+        qty_inv_boxes[0].select("Free_Stock")
+        hold_boxes[0].select("QA_Hold")
+        bucket_radios = [r for r in at.radio if r.key and r.key.startswith("bucket_mode_WAREHOUSE_INVENTORY_LEDGER_")]
+        assert len(bucket_radios) == 1
+        bucket_radios[0].set_value("unrestricted_only")
+        at.run(timeout=30)
+        assert not at.exception
+
+        inv_import_btns = [btn for btn in at.button if btn.key and btn.key.startswith("import_btn_WAREHOUSE_INVENTORY_LEDGER_")]
+        assert len(inv_import_btns) == 1
+        inv_import_btns[0].click().run(timeout=30)
+        assert not at.exception
+
+        inv_rows = client.conn.execute(
+            "SELECT internal_part_num, wms_physical_counted_qty, quality_hold_qty "
+            "FROM tonoplast.WAREHOUSE_INVENTORY_LEDGER"
+        ).fetchall()
+        assert inv_rows == [("000SKU1", 425.0, 25.0)]
+    finally:
+        reset_shared_clients()
+
+
+def test_issue10_three_way_ap_reconciliation_end_to_end(tmp_path) -> None:
+    """Covers #10: 3-way AP discrepancies (rate, qty, duplicate, short delivery) via demo, ingestion, API, and export."""
+    # 1. Demo workspace matches exact reproducible Case Study numbers
+    demo_api = create_app(data_dir=str(tmp_path / "demo"), db_path=":memory:", demo_mode=True, shared=False)
+    with TestClient(demo_api) as client:
+        r_sum = client.get("/api/v1/summary").json()
+        ap_sum = r_sum["ap_summary"]
+        assert ap_sum["invoice_line_count"] == 11
+        assert ap_sum["flagged_invoice_count"] == 8
+        assert ap_sum["clean_match_count"] == 3
+        assert ap_sum["total_billed_amount"] == 32114000.0
+        assert ap_sum["disputed_cash_amount"] == 9790500.0
+        assert ap_sum["approved_payable_amount"] == 22323500.0
+        assert ap_sum["duplicate_invoice_amount"] == 5700000.0
+        assert ap_sum["rate_overcharge_amount"] == 680750.0
+        assert ap_sum["qty_overbill_amount"] == 3224750.0
+        assert ap_sum["unmatched_po_amount"] == 185000.0
+
+        r_dup = client.get("/api/v1/ap-discrepancies?verdict=DUPLICATE_INVOICE").json()
+        assert r_dup["count"] == 1
+        assert r_dup["items"][0]["invoice_number"] == "VINV-2026-9003"
+        assert r_dup["items"][0]["disputed_cash_amount"] == 5700000.0
+
+        r_flagged = client.get("/api/v1/ap-discrepancies?flagged_only=true").json()
+        assert r_flagged["count"] == 8
+        verdicts = {row["ap_verdict"] for row in r_flagged["items"]}
+        assert verdicts == {
+            "DUPLICATE_INVOICE",
+            "RATE_ABOVE_PO",
+            "INVOICE_EXCEEDS_GRN",
+            "UNMATCHED_PO",
+            "SHORT_DELIVERY_VARIANCE",
+        }
+
+    # 2. Clean workspace upload of PO + ASN (BOX_100) + SUPPLIER_INVOICES with regional dates & UOM billing
+    clean_api = create_app(data_dir=str(tmp_path / "clean"), db_path=":memory:", demo_mode=False, shared=False)
+    with TestClient(clean_api) as client:
+        item_csv = b"internal_part_num,part_description,base_uom\nSKU-A,Widget A,EA\n"
+        po_csv = (
+            b"po_number,line_number,internal_part_num,ordered_qty,ordered_uom,unit_price\n"
+            b"PO-100,1,SKU-A,1000,EA,50.0\n"
+        )
+        asn_csv = (
+            b"po_number_ref,po_line_number_ref,raw_supplier_sku,raw_shipped_qty,raw_shipped_uom,raw_eta_date\n"
+            b"PO-100,1,SKU-A,8,BOX_100,2026-11-15\n"
+        )
+        inv_csv = (
+            b"invoice_line_id,invoice_number,invoice_date,po_number_ref,po_line_number_ref,raw_supplier_sku,billed_qty,billed_uom,billed_unit_price\n"
+            b"IL-1,INV-1,16.11.2026,PO-100,1,SKU-A,8,BOX_100,5000.0\n"
+            b"IL-2,INV-2,16.11.2026,PO-100,1,SKU-A,1000,EA,50.0\n"
+            b"IL-3,INV-3,16.11.2026,PO-100,1,SKU-A,800,EA,60.0\n"
+            b"IL-4,INV-1,17.11.2026,PO-100,1,SKU-A,8,BOX_100,5000.0\n"
+        )
+
+        assert client.post("/api/v1/ingest/ITEM_MASTER", files={"file": ("items.csv", item_csv, "text/csv")}).status_code == 200
+        assert client.post("/api/v1/ingest/PURCHASE_ORDER_LINES", files={"file": ("po.csv", po_csv, "text/csv")}).status_code == 200
+        assert client.post("/api/v1/ingest/ASN_LINES_RAW", files={"file": ("asn.csv", asn_csv, "text/csv")}).status_code == 200
+
+        r_inv_up = client.post("/api/v1/ingest/SUPPLIER_INVOICES", files={"file": ("inv.csv", inv_csv, "text/csv")})
+        assert r_inv_up.status_code == 200
+        assert r_inv_up.json()["rows_loaded"] == 4
+
+        ap_res = client.get("/api/v1/ap-discrepancies").json()
+        by_id = {row["invoice_line_id"]: row for row in ap_res["items"]}
+
+        # IL-1: 8 BOX_100 @ 5000/BOX_100 = 800 EA @ 50/EA against 800 EA GRN (1000 PO open) -> SHORT_DELIVERY_VARIANCE, 0 disputed
+        assert by_id["IL-1"]["harmonized_billed_qty"] == 800.0
+        assert by_id["IL-1"]["effective_grn_received_qty"] == 800.0
+        assert by_id["IL-1"]["effective_billed_unit_price"] == 50.0
+        assert by_id["IL-1"]["disputed_cash_amount"] == 0.0
+        assert by_id["IL-1"]["ap_verdict"] == "SHORT_DELIVERY_VARIANCE"
+
+        # IL-2: billed 1000 EA vs 800 EA received -> 200 EA * 50 = 10,000 blocked
+        assert by_id["IL-2"]["disputed_cash_amount"] == 10000.0
+        assert by_id["IL-2"]["ap_verdict"] == "INVOICE_EXCEEDS_GRN"
+
+        # IL-3: billed 800 EA @ 60 vs PO 50 -> 800 * 10 = 8,000 blocked
+        assert by_id["IL-3"]["disputed_cash_amount"] == 8000.0
+        assert by_id["IL-3"]["ap_verdict"] == "RATE_ABOVE_PO"
+
+        # IL-4: duplicate of INV-1 -> 40,000 blocked
+        assert by_id["IL-4"]["disputed_cash_amount"] == 40000.0
+        assert by_id["IL-4"]["ap_verdict"] == "DUPLICATE_INVOICE"

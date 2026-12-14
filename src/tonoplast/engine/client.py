@@ -108,6 +108,7 @@ class TonoplastClient:
         "ASN_LINES_RAW",
         "ASN_PLANNER_OVERRIDES",
         "SUPPLIER_CATALOG_CROSS_REF",
+        "SUPPLIER_INVOICES",
     )
 
     _TABLE_COLUMNS: Dict[str, Tuple[str, ...]] = {
@@ -229,6 +230,23 @@ class TonoplastClient:
             "timestamp",
             "sha256_hash",
             "prev_hash",
+        ),
+        "SUPPLIER_INVOICES": (
+            "invoice_line_id",
+            "invoice_number",
+            "invoice_date",
+            "supplier_id",
+            "po_number_ref",
+            "po_line_number_ref",
+            "grn_number_ref",
+            "raw_supplier_sku",
+            "billed_qty",
+            "billed_uom",
+            "billed_unit_price",
+            "billed_line_amount",
+            "grn_received_qty",
+            "invoice_status",
+            "ingested_at",
         ),
     }
 
@@ -688,7 +706,54 @@ class TonoplastClient:
             id(t.get("BILL_OF_MATERIALS")),
             id(t.get("WAREHOUSE_INVENTORY_LEDGER")),
             id(t.get("PRODUCTION_SCHEDULES")),
+            len(t.get("SUPPLIER_INVOICES", [])),
+            id(t.get("SUPPLIER_INVOICES")),
         )
+
+    @staticmethod
+    def _summarize_ap_mart(ap_df: pd.DataFrame) -> Dict[str, Any]:
+        """Compute deterministic cash-recovery totals from vw_ap_three_way_reconciliation."""
+        if ap_df is None or len(ap_df) == 0:
+            return {
+                "invoice_line_count": 0,
+                "flagged_invoice_count": 0,
+                "clean_match_count": 0,
+                "total_billed_amount": 0.0,
+                "disputed_cash_amount": 0.0,
+                "approved_payable_amount": 0.0,
+                "duplicate_invoice_amount": 0.0,
+                "rate_overcharge_amount": 0.0,
+                "qty_overbill_amount": 0.0,
+                "unmatched_po_amount": 0.0,
+                "short_delivery_line_count": 0,
+            }
+
+        billed = pd.to_numeric(ap_df["billed_line_amount"], errors="coerce").fillna(0.0)
+        disputed = pd.to_numeric(ap_df["disputed_cash_amount"], errors="coerce").fillna(0.0)
+        approved = pd.to_numeric(ap_df["approved_payable_amount"], errors="coerce").fillna(0.0)
+        rate_amt = pd.to_numeric(ap_df["rate_overcharge_amount"], errors="coerce").fillna(0.0)
+        qty_amt = pd.to_numeric(ap_df["qty_overbill_amount"], errors="coerce").fillna(0.0)
+        verdicts = ap_df["ap_verdict"].astype(str)
+
+        dup_amt = float(billed[verdicts == "DUPLICATE_INVOICE"].sum())
+        unmatched_amt = float(billed[verdicts == "UNMATCHED_PO"].sum())
+        flagged_cnt = int((verdicts != "CLEAN_3WAY_MATCH").sum())
+        clean_cnt = int((verdicts == "CLEAN_3WAY_MATCH").sum())
+        short_deliv_cnt = int(ap_df["has_short_delivery"].fillna(False).astype(bool).sum()) if "has_short_delivery" in ap_df.columns else 0
+
+        return {
+            "invoice_line_count": int(len(ap_df)),
+            "flagged_invoice_count": flagged_cnt,
+            "clean_match_count": clean_cnt,
+            "total_billed_amount": round(float(billed.sum()), 2),
+            "disputed_cash_amount": round(float(disputed.sum()), 2),
+            "approved_payable_amount": round(float(approved.sum()), 2),
+            "duplicate_invoice_amount": round(dup_amt, 2),
+            "rate_overcharge_amount": round(float(rate_amt.sum()), 2),
+            "qty_overbill_amount": round(float(qty_amt.sum()), 2),
+            "unmatched_po_amount": round(unmatched_amt, 2),
+            "short_delivery_line_count": short_deliv_cnt,
+        }
 
     def compute_analytical_marts(
         self,
@@ -735,6 +800,7 @@ class TonoplastClient:
                 inv_mart = base_res.get("inventory_mart", pd.DataFrame())
                 asn_joined = base_res.get("asn_lineage_mart", pd.DataFrame())
                 triage_queue = base_res.get("triage_queue", pd.DataFrame())
+                ap_mart = base_res.get("ap_reconciliation_mart", pd.DataFrame())
                 net_sum = float(risk_df["revenue_at_risk_net"].sum())
                 leg_sum = float(risk_df["revenue_at_risk_legacy"].sum())
                 idle_sum = float(risk_df["plant_idle_cost"].sum())
@@ -756,6 +822,7 @@ class TonoplastClient:
                 inv_mart = timed("view_inventory_true_atp", f"SELECT * FROM {s}.vw_inventory_true_atp")
                 asn_joined = timed("view_asn_harmonized_lineage", f"SELECT * FROM {s}.vw_asn_harmonized_lineage")
                 triage_queue = timed("view_triage_dispatch_queue", f"SELECT * FROM {s}.vw_triage_dispatch_queue")
+                ap_mart = timed("view_ap_three_way_reconciliation", f"SELECT * FROM {s}.vw_ap_three_way_reconciliation")
 
         ts = time.perf_counter()
         sched_df = self.tables["PRODUCTION_SCHEDULES"]
@@ -769,6 +836,7 @@ class TonoplastClient:
                 "PRODUCTION_SCHEDULES",
                 "WAREHOUSE_INVENTORY_LEDGER",
                 "SUPPLIER_MASTER",
+                "SUPPLIER_INVOICES",
                 "ASN_PLANNER_OVERRIDES",
                 "POLICY_PARAMETERS",
             )
@@ -798,6 +866,7 @@ class TonoplastClient:
         total_idle_loss = float(roi_row.get("plant_idle_cost", 0.0))
         contrib_margin = float(roi_row.get("contribution_margin_at_risk", 0.0))
         unrecov_stop = float(roi_row.get("unrecoverable_stoppage_exposure", 0.0))
+        ap_summary = self._summarize_ap_mart(ap_mart)
 
         financial_roi_mart = {
             "total_scheduled_value": total_sched_val,
@@ -811,6 +880,10 @@ class TonoplastClient:
             "estimated_expedite_cost": total_freight,
             "false_alarms_cleared_count": false_alarms_cleared_count,
             "unmatched_po_count": unmatched_po_count,
+            "ap_total_billed_amount": ap_summary["total_billed_amount"],
+            "ap_disputed_cash_amount": ap_summary["disputed_cash_amount"],
+            "ap_approved_payable_amount": ap_summary["approved_payable_amount"],
+            "ap_flagged_invoice_count": ap_summary["flagged_invoice_count"],
         }
         stages["triage_and_roi_rollup"] = round((time.perf_counter() - ts) * 1000.0, 2)
 
@@ -838,6 +911,8 @@ class TonoplastClient:
             "asn_lineage_mart": asn_joined,
             "bom_risk_mart": risk_df,
             "triage_queue": triage_queue,
+            "ap_reconciliation_mart": ap_mart,
+            "ap_summary": ap_summary,
             "financial_roi_mart": financial_roi_mart,
             "telemetry": telemetry,
         }
@@ -1208,7 +1283,7 @@ class TonoplastClient:
         return safe
 
     def export_reconciliation_workbook(self) -> bytes:
-        """Build a 5-sheet Excel reconciliation & discrepancy workbook from live DuckDB marts."""
+        """Build a 6-sheet Excel reconciliation & 3-way AP discrepancy workbook from live DuckDB marts."""
         from openpyxl.styles import Font
 
         with _DUCKDB_LOCK:
@@ -1217,10 +1292,12 @@ class TonoplastClient:
 
             ws_cfg = domain_config.WorkspaceConfig.from_env()
             roi = marts.get("financial_roi_mart", {}) or {}
+            ap_summary = marts.get("ap_summary", {}) or {}
             inv_df = marts.get("inventory_mart", pd.DataFrame()).copy()
             bom_df = marts.get("bom_risk_mart", pd.DataFrame()).copy()
             triage_df = marts.get("triage_queue", pd.DataFrame()).copy()
             asn_df = marts.get("asn_lineage_mart", pd.DataFrame()).copy()
+            ap_df = marts.get("ap_reconciliation_mart", pd.DataFrame()).copy()
 
             asn_sheet_df = triage_df if len(triage_df) > 0 else asn_df
             if len(asn_sheet_df) > 0 and "po_ordered_qty" in asn_sheet_df.columns and "harmonized_shipped_qty" in asn_sheet_df.columns:
@@ -1274,6 +1351,11 @@ class TonoplastClient:
                 ("Phantom Stock Value Variance", round(phantom_value, 2), ws_cfg.currency_code),
                 ("Plant Downtime Exposure", float(roi.get("plant_idle_cost", 0.0)), ws_cfg.currency_code),
                 ("Total Stoppage Exposure", float(roi.get("total_stoppage_exposure", 0.0)), ws_cfg.currency_code),
+                ("3-Way AP Invoices Audited", int(ap_summary.get("invoice_line_count", 0)), "Rows in SUPPLIER_INVOICES"),
+                ("Flagged AP Invoice Lines", int(ap_summary.get("flagged_invoice_count", 0)), "RATE_ABOVE_PO / INVOICE_EXCEEDS_GRN / DUPLICATE_INVOICE / SHORT_DELIVERY"),
+                ("Total AP Billed Value", float(ap_summary.get("total_billed_amount", 0.0)), ws_cfg.currency_code),
+                ("Blocked AP Cash Leak", float(ap_summary.get("disputed_cash_amount", 0.0)), ws_cfg.currency_code),
+                ("Approved Clean AP Payable", float(ap_summary.get("approved_payable_amount", 0.0)), ws_cfg.currency_code),
             ]
             summary_df = pd.DataFrame(summary_rows, columns=["Metric", "Value", "Notes"])
 
@@ -1282,6 +1364,7 @@ class TonoplastClient:
                 "ASN_Reconciliation": asn_sheet_df,
                 "True_ATP_&_Phantom_Stock": inv_df,
                 "BOM_Starvation_Risks": bom_df,
+                "AP_3Way_Reconciliation": ap_df,
                 "SHA256_Audit_Ledger": audit_export_df,
             }
 

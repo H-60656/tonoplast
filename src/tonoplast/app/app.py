@@ -14,6 +14,7 @@ from tonoplast.app.components import (
     render_sidebar,
 )
 from tonoplast.app.tabs import (
+    render_ap_reconciliation_tab,
     render_audit_and_sql_tab,
     render_bom_horizon_tab,
     render_engine_and_import_tab,
@@ -87,17 +88,18 @@ def main() -> None:
     if _is_public_demo_mode():
         st.info(
             "Interactive Live Demo — pre-loaded with anonymized synthetic manufacturing data in an isolated browser session. "
-            "Explore all 5 operational tabs, test CSV/XLSX imports in Tab 3, or reset anytime from the sidebar."
+            "Explore all 6 operational tabs, test CSV/XLSX imports in Tab 3, or reset anytime from the sidebar."
         )
     render_kpi_header(marts, client)
 
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(
+    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
         [
             "1. Reconciliation Queue",
             "2. Inventory & BOM",
             "3. Import & Templates",
             "4. What-If Planner",
             "5. Audit & SQL",
+            "6. 3-Way AP Audit",
         ]
     )
 
@@ -111,6 +113,8 @@ def main() -> None:
         render_scenario_simulator_tab(client, marts)
     with tab5:
         render_audit_and_sql_tab(client, marts, project_root=PROJECT_ROOT)
+    with tab6:
+        render_ap_reconciliation_tab(client, marts)
 
 
 if __name__ == "__main__":

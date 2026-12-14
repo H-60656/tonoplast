@@ -69,6 +69,7 @@ def render_audit_and_sql_tab(
         schema_name = client.sql_schema
         preset_queries = {
             "Quarantined / Flagged Dispatches": f"SELECT asn_line_id, po_number_ref, raw_supplier_sku, resolved_part_num, operational_verdict, revenue_at_risk_net FROM {schema_name}.vw_triage_dispatch_queue LIMIT 50",
+            "3-Way AP Discrepancies": f"SELECT invoice_number, po_number_ref, internal_part_num, harmonized_billed_qty, effective_grn_received_qty, po_unit_price, effective_billed_unit_price, disputed_cash_amount, ap_verdict FROM {schema_name}.vw_ap_three_way_reconciliation ORDER BY disputed_cash_amount DESC LIMIT 50",
             "Warehouse True ATP": f"SELECT storage_bin_id, internal_part_num, erp_system_on_hand_qty, wms_physical_counted_qty, phantom_inventory_qty, true_pickable_atp_qty FROM {schema_name}.vw_inventory_true_atp ORDER BY phantom_inventory_qty DESC LIMIT 50",
             "BOM Component Shortages": f"SELECT assembly_line_id, component_part_num, gross_required_qty, harmonized_total_available_qty, true_net_deficit_qty, hours_to_starvation_harmonized FROM {schema_name}.vw_bom_line_starvation_risk ORDER BY true_net_deficit_qty DESC LIMIT 50",
         }

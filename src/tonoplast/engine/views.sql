@@ -571,3 +571,223 @@ SELECT
     END AS operational_verdict
 FROM triage_base tb
 ORDER BY tb.revenue_at_risk_net DESC, tb.po_matched ASC, tb.revenue_at_risk_legacy DESC, tb.true_net_deficit_qty DESC;
+
+-- 6. 3-Way Accounts Payable Reconciliation View (PO <-> ASN/GRN <-> Supplier Invoice)
+CREATE OR REPLACE VIEW tonoplast.vw_ap_three_way_reconciliation AS
+WITH grn_by_po_line AS (
+    SELECT
+        po_number_ref,
+        COALESCE(po_line_number_ref, 1) AS po_line_number_ref,
+        SUM(harmonized_shipped_qty) AS harmonized_asn_received_qty,
+        STRING_AGG(DISTINCT asn_number, ', ') AS matched_asn_numbers,
+        COUNT(CASE WHEN transmission_seq = 1 THEN 1 END) AS matched_asn_count
+    FROM tonoplast.vw_asn_harmonized_lineage
+    WHERE COALESCE(legacy_etl_status, '') != 'HISTORICAL_ARCHIVE'
+    GROUP BY po_number_ref, COALESCE(po_line_number_ref, 1)
+),
+po_chk_set AS (
+    SELECT DISTINCT po_number
+    FROM tonoplast.PURCHASE_ORDER_LINES
+),
+inv_prep AS (
+    SELECT
+        inv.invoice_line_id,
+        inv.invoice_number,
+        inv.invoice_date,
+        CASE
+            WHEN COALESCE(NULLIF(TRIM(inv.supplier_id), ''), 'UNSPECIFIED') = 'UNSPECIFIED'
+                 AND po.supplier_id IS NOT NULL
+            THEN po.supplier_id
+            ELSE COALESCE(NULLIF(TRIM(inv.supplier_id), ''), 'UNSPECIFIED')
+        END AS supplier_id,
+        COALESCE(sup.supplier_name, po.supplier_id, inv.supplier_id, 'UNSPECIFIED') AS supplier_name,
+        inv.po_number_ref,
+        COALESCE(inv.po_line_number_ref, 1) AS po_line_number_ref,
+        COALESCE(NULLIF(TRIM(inv.grn_number_ref), ''), grn.matched_asn_numbers, '') AS grn_number_ref,
+        inv.raw_supplier_sku,
+        (po_chk.po_number IS NOT NULL) AS po_exists,
+        (po.po_line_id IS NOT NULL) AS po_line_matched,
+        po.internal_part_num AS po_part_num,
+        COALESCE(po.ordered_qty, 0.0) AS raw_po_ordered_qty,
+        po.ordered_uom AS po_ordered_uom,
+        COALESCE(po.unit_price, 0.0) AS raw_po_unit_price,
+        CASE
+            WHEN NULLIF(TRIM(COALESCE(inv.raw_supplier_sku, '')), '') IS NULL THEN po.internal_part_num
+            WHEN MIN(xref.internal_part_num) IS NOT NULL THEN MIN(xref.internal_part_num)
+            WHEN po.internal_part_num IS NOT NULL AND (
+                UPPER(TRIM(inv.raw_supplier_sku)) = UPPER(TRIM(po.internal_part_num))
+                OR REGEXP_REPLACE(UPPER(TRIM(inv.raw_supplier_sku)), '[^A-Z0-9]', '', 'g')
+                   = REGEXP_REPLACE(UPPER(TRIM(po.internal_part_num)), '[^A-Z0-9]', '', 'g')
+            ) THEN po.internal_part_num
+            ELSE udf_resolve_supplier_sku(inv.raw_supplier_sku, po.internal_part_num, NULL).resolved_part_num
+        END AS resolved_part_num,
+        inv.billed_qty,
+        inv.billed_uom,
+        inv.billed_unit_price,
+        ROUND(
+            CASE
+                WHEN COALESCE(inv.billed_line_amount, 0.0) > 0 THEN inv.billed_line_amount
+                ELSE COALESCE(inv.billed_qty, 0.0) * COALESCE(inv.billed_unit_price, 0.0)
+            END,
+            2
+        ) AS effective_billed_line_amount,
+        inv.grn_received_qty AS explicit_grn_received_qty,
+        COALESCE(inv.grn_received_qty, grn.harmonized_asn_received_qty, 0.0) AS effective_grn_received_qty,
+        COALESCE(grn.matched_asn_count, 0) AS matched_asn_count,
+        inv.invoice_status,
+        inv.ingested_at
+    FROM tonoplast.SUPPLIER_INVOICES inv
+    LEFT JOIN po_chk_set po_chk
+        ON inv.po_number_ref = po_chk.po_number
+    LEFT JOIN tonoplast.PURCHASE_ORDER_LINES po
+        ON inv.po_number_ref = po.po_number
+       AND COALESCE(inv.po_line_number_ref, 1) = po.line_number
+    LEFT JOIN tonoplast.SUPPLIER_MASTER sup
+        ON COALESCE(NULLIF(TRIM(inv.supplier_id), ''), po.supplier_id) = sup.supplier_id
+    LEFT JOIN grn_by_po_line grn
+        ON inv.po_number_ref = grn.po_number_ref
+       AND COALESCE(inv.po_line_number_ref, 1) = grn.po_line_number_ref
+    LEFT JOIN tonoplast.SUPPLIER_CATALOG_CROSS_REF xref
+        ON (xref.supplier_id = inv.supplier_id OR xref.supplier_id = 'GLOBAL')
+       AND REGEXP_REPLACE(UPPER(TRIM(COALESCE(inv.raw_supplier_sku, ''))), '[^A-Z0-9]', '', 'g') = xref.clean_supplier_part_num
+       AND xref.is_active = TRUE
+    GROUP BY
+        inv.invoice_line_id, inv.invoice_number, inv.invoice_date, inv.supplier_id, sup.supplier_name,
+        inv.po_number_ref, inv.po_line_number_ref, inv.grn_number_ref, inv.raw_supplier_sku,
+        po_chk.po_number, po.po_line_id, po.supplier_id, po.internal_part_num,
+        po.ordered_qty, po.ordered_uom, po.unit_price,
+        inv.billed_qty, inv.billed_uom, inv.billed_unit_price, inv.billed_line_amount,
+        inv.grn_received_qty, grn.harmonized_asn_received_qty, grn.matched_asn_numbers,
+        grn.matched_asn_count, inv.invoice_status, inv.ingested_at
+),
+inv_harmonized AS (
+    SELECT
+        ip.*,
+        COALESCE(im.base_uom, ip.po_ordered_uom, ip.billed_uom, 'EA') AS canonical_uom,
+        im.part_description,
+        udf_normalize_uom(
+            ip.billed_qty,
+            ip.billed_uom,
+            COALESCE(im.base_uom, ip.po_ordered_uom, ip.billed_uom, 'EA'),
+            COALESCE(im.standard_pack_size_ea, 1.0),
+            COALESCE(im.unit_weight_kg, 1.0)
+        ) AS harmonized_billed_qty,
+        CASE
+            WHEN NOT ip.po_line_matched THEN 0.0
+            WHEN UPPER(TRIM(COALESCE(ip.po_ordered_uom, ''))) = UPPER(TRIM(COALESCE(im.base_uom, ip.po_ordered_uom, ip.billed_uom, 'EA')))
+            THEN ip.raw_po_ordered_qty
+            ELSE udf_normalize_uom(
+                ip.raw_po_ordered_qty,
+                ip.po_ordered_uom,
+                COALESCE(im.base_uom, ip.po_ordered_uom, ip.billed_uom, 'EA'),
+                COALESCE(im.standard_pack_size_ea, 1.0),
+                COALESCE(im.unit_weight_kg, 1.0)
+            )
+        END AS po_ordered_qty,
+        ROW_NUMBER() OVER (
+            PARTITION BY
+                UPPER(TRIM(CAST(ip.invoice_number AS VARCHAR))),
+                UPPER(TRIM(CAST(ip.po_number_ref AS VARCHAR))),
+                ip.po_line_number_ref,
+                ROUND(ip.effective_billed_line_amount, 2)
+            ORDER BY ip.ingested_at ASC, ip.invoice_line_id ASC
+        ) AS dup_invoice_seq
+    FROM inv_prep ip
+    LEFT JOIN tonoplast.ITEM_MASTER im
+        ON ip.resolved_part_num = im.internal_part_num
+),
+inv_scored AS (
+    SELECT
+        ih.invoice_line_id,
+        ih.invoice_number,
+        ih.invoice_date,
+        ih.supplier_id,
+        ih.supplier_name,
+        ih.po_number_ref,
+        ih.po_line_number_ref,
+        ih.grn_number_ref,
+        ih.po_exists,
+        ih.po_line_matched,
+        ih.raw_supplier_sku,
+        ih.resolved_part_num AS internal_part_num,
+        ih.part_description,
+        ih.canonical_uom,
+        ih.billed_qty,
+        ih.billed_uom,
+        ih.harmonized_billed_qty,
+        ih.effective_grn_received_qty,
+        ih.po_ordered_qty,
+        ih.matched_asn_count,
+        CASE
+            WHEN NOT ih.po_line_matched OR ih.raw_po_unit_price <= 0 THEN 0.0
+            WHEN ih.po_ordered_qty > 0 AND ih.raw_po_ordered_qty > 0 AND ABS(ih.po_ordered_qty - ih.raw_po_ordered_qty) > 0.001
+            THEN ROUND((ih.raw_po_ordered_qty * ih.raw_po_unit_price) / ih.po_ordered_qty, 4)
+            ELSE ROUND(ih.raw_po_unit_price, 4)
+        END AS po_unit_price,
+        CASE
+            WHEN ih.harmonized_billed_qty > 0 THEN ROUND(ih.effective_billed_line_amount / ih.harmonized_billed_qty, 4)
+            ELSE ROUND(ih.billed_unit_price, 4)
+        END AS effective_billed_unit_price,
+        ih.effective_billed_line_amount AS billed_line_amount,
+        (ih.dup_invoice_seq > 1) AS has_duplicate_flag,
+        ih.dup_invoice_seq,
+        ih.invoice_status,
+        ih.ingested_at
+    FROM inv_harmonized ih
+),
+inv_variances AS (
+    SELECT
+        s.*,
+        CASE
+            WHEN s.has_duplicate_flag OR NOT s.po_exists THEN 0.0
+            ELSE ROUND(GREATEST(0.0, s.harmonized_billed_qty - s.effective_grn_received_qty), 4)
+        END AS excess_billed_qty,
+        CASE
+            WHEN s.has_duplicate_flag OR NOT s.po_exists THEN 0.0
+            ELSE ROUND(GREATEST(0.0, s.harmonized_billed_qty - s.effective_grn_received_qty) * s.effective_billed_unit_price, 2)
+        END AS qty_overbill_amount,
+        CASE
+            WHEN s.has_duplicate_flag OR NOT s.po_exists OR s.po_unit_price <= 0 THEN 0.0
+            ELSE ROUND(GREATEST(0.0, s.effective_billed_unit_price - s.po_unit_price), 4)
+        END AS rate_variance_per_unit,
+        CASE
+            WHEN s.has_duplicate_flag OR NOT s.po_exists OR s.po_unit_price <= 0 THEN 0.0
+            ELSE ROUND(LEAST(s.harmonized_billed_qty, s.effective_grn_received_qty) * GREATEST(0.0, s.effective_billed_unit_price - s.po_unit_price), 2)
+        END AS rate_overcharge_amount,
+        CASE
+            WHEN s.po_exists AND s.po_ordered_qty > 0 THEN ROUND(GREATEST(0.0, s.po_ordered_qty - s.effective_grn_received_qty), 4)
+            ELSE 0.0
+        END AS short_delivery_qty
+    FROM inv_scored s
+)
+SELECT
+    v.*,
+    (v.rate_overcharge_amount > 0.01) AS has_rate_overcharge,
+    (v.qty_overbill_amount > 0.01) AS has_qty_overbill,
+    (v.short_delivery_qty > 0.01) AS has_short_delivery,
+    CASE
+        WHEN v.has_duplicate_flag OR NOT v.po_exists THEN v.billed_line_amount
+        ELSE ROUND(v.qty_overbill_amount + v.rate_overcharge_amount, 2)
+    END AS disputed_cash_amount,
+    ROUND(
+        GREATEST(
+            0.0,
+            v.billed_line_amount - (
+                CASE
+                    WHEN v.has_duplicate_flag OR NOT v.po_exists THEN v.billed_line_amount
+                    ELSE ROUND(v.qty_overbill_amount + v.rate_overcharge_amount, 2)
+                END
+            )
+        ),
+        2
+    ) AS approved_payable_amount,
+    CASE
+        WHEN v.has_duplicate_flag THEN 'DUPLICATE_INVOICE'
+        WHEN NOT v.po_exists THEN 'UNMATCHED_PO'
+        WHEN v.rate_overcharge_amount > 0.01 THEN 'RATE_ABOVE_PO'
+        WHEN v.qty_overbill_amount > 0.01 THEN 'INVOICE_EXCEEDS_GRN'
+        WHEN v.short_delivery_qty > 0.01 THEN 'SHORT_DELIVERY_VARIANCE'
+        ELSE 'CLEAN_3WAY_MATCH'
+    END AS ap_verdict
+FROM inv_variances v
+ORDER BY disputed_cash_amount DESC, v.billed_line_amount DESC, v.invoice_number ASC;

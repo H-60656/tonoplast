@@ -28,7 +28,7 @@
 
 Mid-size and enterprise manufacturers rely on sub-tier suppliers whose advance shipping notices (ASNs) frequently arrive via spreadsheets or portals with mismatched units (`BOX_100`, `BAG_250`, `MT`), supplier SKU aliases, and mixed date formats. Rigid ERP gate rules quarantine those dispatches instead of linking them to open purchase orders—causing false production-halt alarms while hiding genuine component shortages and damaged/quarantined warehouse stock.
 
-**Tonoplast** harmonizes inbound supplier dispatches in-database using embedded **DuckDB** columnar SQL and Python UDFs, reconciles physical warehouse counts into **True Available-to-Promise (ATP)** stock, runs multi-level **Bill-of-Materials (BOM)** explosions, exports a 5-sheet `.xlsx` Reconciliation Pack, and pinpoints exact production lines and revenue at risk.
+**Tonoplast** harmonizes inbound supplier dispatches in-database using embedded **DuckDB** columnar SQL and Python UDFs, reconciles physical warehouse counts into **True Available-to-Promise (ATP)** stock, runs multi-level **Bill-of-Materials (BOM)** explosions, audits 3-way AP supplier invoices, exports a 6-sheet `.xlsx` Reconciliation Pack, and pinpoints exact production lines and revenue at risk.
 
 ---
 
@@ -39,10 +39,10 @@ Surfaces unmatched POs, supplier SKU/UOM conversions, short shipments, and dupli
 
 ![Tonoplast Operational Reconciliation Queue](assets/screenshots/cockpit-triage.png)
 
-### 2. Exported 5-Sheet Excel Reconciliation Pack (`tonoplast_reconciliation_pack.xlsx`)
-One-click currency-neutral workbook export (`GET /api/v1/export/reconciliation`) containing `Executive_Summary`, `ASN_Reconciliation`, `True_ATP_&_Phantom_Stock`, `BOM_Starvation_Risks`, and `SHA256_Audit_Ledger`:
+### 2. Exported 6-Sheet Excel Reconciliation Pack (`tonoplast_reconciliation_pack.xlsx`)
+One-click currency-neutral workbook export (`GET /api/v1/export/reconciliation`) containing `Executive_Summary`, `ASN_Reconciliation`, `True_ATP_&_Phantom_Stock`, `BOM_Starvation_Risks`, `AP_3Way_Reconciliation`, and `SHA256_Audit_Ledger`:
 
-![Tonoplast Exported 5-Sheet Excel Reconciliation Pack](assets/screenshots/reconciliation-workbook.png)
+![Tonoplast Exported 6-Sheet Excel Reconciliation Pack](assets/screenshots/reconciliation-workbook.png)
 
 ---
 
@@ -106,6 +106,7 @@ streamlit run streamlit_app.py
 - **Recursive Multi-Level BOM Engine**: Traces component shortages across arbitrary BOM depths (`WITH RECURSIVE`) into assembly-line coverage hours and stoppage exposure in your configured workspace currency.
 - **Manual Approvals & Local SHA-256 Audit Log**: Commits approvals and rollbacks to DuckDB with sequential local SHA-256 hash chaining.
 - **What-If Sensitivity Planner**: Models transit delays, QA inspection holds, and schedule surges with an additive exposure attribution waterfall.
+- **3-Way AP Reconciliation (`PO ↔ ASN/GRN ↔ Supplier Invoice`)**: Normalizes invoice UOMs/rates against PO terms and harmonized GRN receipts to block `DUPLICATE_INVOICE`, `RATE_ABOVE_PO`, `INVOICE_EXCEEDS_GRN`, `UNMATCHED_PO`, and `SHORT_DELIVERY_VARIANCE` before payment release. See the [Reproducible 3-Way AP & Shortage Recovery Case Study](docs/case-studies/3-way-ap-and-shortage-recovery.md).
 
 ---
 
@@ -147,7 +148,7 @@ Covers UOM/SKU/date harmonization, DuckDB analytical SQL views, recursive multi-
 ## Documentation & Problem Guides
 
 - [Full Docs Site](https://tonoplast-labs.github.io/tonoplast/) &nbsp;|&nbsp; [AI Index (`llms.txt`)](docs/llms.txt) &nbsp;|&nbsp; [Full AI Spec (`llms-full.txt`)](docs/llms-full.txt) &nbsp;|&nbsp; [Agent Guide (`AGENTS.md`)](AGENTS.md)
-- [Canonical Schemas & Column Aliases](docs/reference/schemas.md) &nbsp;|&nbsp; [REST API Reference](docs/reference/rest-api.md) &nbsp;|&nbsp; [Python SDK & Plugins](docs/reference/python-and-plugins.md) &nbsp;|&nbsp; [Benchmarks](docs/reference/benchmarks.md)
+- [Case Study: 3-Way AP & Shortage Recovery](docs/case-studies/3-way-ap-and-shortage-recovery.md) &nbsp;|&nbsp; [Canonical Schemas & Column Aliases](docs/reference/schemas.md) &nbsp;|&nbsp; [REST API Reference](docs/reference/rest-api.md) &nbsp;|&nbsp; [Python SDK & Plugins](docs/reference/python-and-plugins.md) &nbsp;|&nbsp; [Benchmarks](docs/reference/benchmarks.md)
 - [Fix Supplier SKU & UOM Drift](docs/guides/sku-uom-harmonization.md)
 - [Catch Phantom Inventory with True ATP](docs/guides/true-atp-phantom-stock.md)
 - [Multi-Level BOM Starvation in SQL](docs/guides/bom-starvation-sql.md)

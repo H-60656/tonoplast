@@ -8,7 +8,7 @@
 | **Setup time** | Hours/days of weekly manual cleanup | Months of EDI onboarding & custom IT tickets | Minutes via `docker compose up -d` or `scripts/entrypoint.py` |
 | **Warehouse stock accuracy** | Usually relies on stale ERP book exports | Assumes `Book On-Hand = Available` | Separates physical counts, allocations, QA holds (`True ATP`), and phantom drift |
 | **Multi-level BOM blast radius** | Flat 1-level sheets; manual shortage chasing | Overnight MRP batch runs | Sub-second recursive SQL (`WITH RECURSIVE`) with live what-if simulation |
-| **Auditability** | Zero trail of manual edits | Scattered ERP change docs | Local SHA-256 hash-chained override log (`AUDIT_LOG_LEDGER`) + 5-sheet `.xlsx` export |
+| **Auditability** | Zero trail of manual edits | Scattered ERP change docs | Local SHA-256 hash-chained override log (`AUDIT_LOG_LEDGER`) + 6-sheet `.xlsx` export |
 | **Data residency** | Scattered local desktop copies | Vendor cloud or rigid internal database | 100% local-first DuckDB inside your laptop, factory server, or private container |
 
 ---
@@ -19,7 +19,7 @@
 No. Tonoplast Community runs 100% offline/on-premises on `.csv` and `.xlsx` exports using embedded DuckDB. Optional ERP and EDI connectors are planned for external Open Core commercial plugins via [`tonoplast.plugins`](https://github.com/tonoplast-labs/tonoplast/blob/main/src/tonoplast/engine/plugins.py).
 
 ### How does Tonoplast start on first boot?
-Tonoplast initializes empty DuckDB tables (`0` synthetic rows) by default (`TONOPLAST_DEMO_MODE=false`) and provides downloadable CSV and 8-sheet `.xlsx` starter templates in **Tab 3 (`3. Import & Templates`)** or via `GET /api/v1/templates`. You can also load a sample plant dataset in one click from Tab 1 or the sidebar.
+Tonoplast initializes empty DuckDB tables (`0` synthetic rows) by default (`TONOPLAST_DEMO_MODE=false`) and provides downloadable CSV and 10-sheet `.xlsx` starter templates in **Tab 3 (`3. Import & Templates`)** or via `GET /api/v1/templates`. You can also load a sample plant dataset in one click from Tab 1 or the sidebar.
 
 ### Does Tonoplast support currencies besides INR?
 Yes. Set `TONOPLAST_CURRENCY_CODE` (`USD`, `EUR`, `GBP`, `INR`, etc.), optional `TONOPLAST_CURRENCY_SYMBOL`, `TONOPLAST_TIMEZONE`, and `TONOPLAST_NUMBER_FORMAT` (`auto`, `indian` for `L/Cr`, or `compact` for `K/M/B`).

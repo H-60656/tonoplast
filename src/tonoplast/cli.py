@@ -36,7 +36,7 @@ def _resolve_package_version() -> str:
     try:
         return pkg_version("tonoplast")
     except PackageNotFoundError:
-        return "0.2.0"
+        return "0.2.1"
 
 
 def _resolve_cockpit_app_path() -> str:
@@ -225,7 +225,7 @@ def run_audit(
     demo_mode: bool = False,
     as_json: bool = False,
 ) -> int:
-    """Execute the headless DuckDB reconciliation pipeline and export the 5-sheet workbook."""
+    """Execute the headless DuckDB reconciliation pipeline and export the 6-sheet workbook."""
     data_path = Path(input_dir)
     if not demo_mode and not data_path.exists():
         print(
@@ -254,6 +254,7 @@ def run_audit(
         triage_df = marts.get("triage_queue")
         bom_df = marts.get("bom_risk_mart")
         roi = marts.get("financial_roi_mart", {}) or {}
+        ap_summary = marts.get("ap_summary", {}) or {}
 
         action_verdicts = {
             "UNMATCHED_PO",
@@ -284,6 +285,8 @@ def run_audit(
             "flagged_dispatch_lines": flagged_lines,
             "critical_shortage_lines": critical_shortages,
             "net_exposure": round(float(roi.get("net_exposure", 0.0) or 0.0), 2),
+            "ap_flagged_lines": int(ap_summary.get("flagged_invoice_count", 0)),
+            "ap_disputed_cash": round(float(ap_summary.get("disputed_cash_amount", 0.0) or 0.0), 2),
         }
 
         if as_json:
@@ -298,7 +301,8 @@ def run_audit(
                 f"  Records: {payload['asn_lines']} ASNs, {payload['po_lines']} POs | "
                 f"Flagged dispatches: {payload['flagged_dispatch_lines']} | "
                 f"BOM deficits: {payload['critical_shortage_lines']} | "
-                f"Net exposure: {ws.currency_symbol} {payload['net_exposure']:,.2f}"
+                f"Net exposure: {ws.currency_symbol} {payload['net_exposure']:,.2f} | "
+                f"AP cash blocked: {ws.currency_symbol} {payload['ap_disputed_cash']:,.2f}"
             )
         return 0
     finally:
@@ -354,7 +358,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     audit_p = subparsers.add_parser(
         "audit",
-        help="Run headless DuckDB reconciliation and export the 5-sheet Excel pack.",
+        help="Run headless DuckDB reconciliation and export the 6-sheet Excel pack.",
     )
     audit_p.add_argument(
         "--input-dir",

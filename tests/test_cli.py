@@ -59,7 +59,7 @@ def test_cli_validate_file_and_directory(tmp_path, capsys) -> None:
 
 
 def test_cli_audit_demo_exports_five_sheet_workbook(tmp_path, capsys) -> None:
-    """`tonoplast audit --demo` runs the DuckDB pipeline and outputs the 5-sheet workbook."""
+    """`tonoplast audit --demo` runs the DuckDB pipeline and outputs the 6-sheet workbook."""
     demo_dir = tmp_path / "demo_raw"
     out_xlsx = tmp_path / "exports" / "pack.xlsx"
 
@@ -83,6 +83,8 @@ def test_cli_audit_demo_exports_five_sheet_workbook(tmp_path, capsys) -> None:
     assert summary["po_lines"] > 0
     assert summary["flagged_dispatch_lines"] > 0
     assert summary["critical_shortage_lines"] > 0
+    assert summary["ap_flagged_lines"] > 0
+    assert summary["ap_disputed_cash"] > 0
 
     wb = openpyxl.load_workbook(out_xlsx, read_only=True)
     try:
@@ -91,6 +93,7 @@ def test_cli_audit_demo_exports_five_sheet_workbook(tmp_path, capsys) -> None:
             "ASN_Reconciliation",
             "True_ATP_&_Phantom_Stock",
             "BOM_Starvation_Risks",
+            "AP_3Way_Reconciliation",
             "SHA256_Audit_Ledger",
         ]
     finally:

@@ -22,6 +22,7 @@ from tonoplast.app.components import (
 )
 from tonoplast.app.tabs import (
     apply_scenario_preset,
+    render_ap_reconciliation_tab,
     render_audit_and_sql_tab,
     render_bom_horizon_tab,
     render_engine_and_import_tab,
@@ -56,19 +57,20 @@ def test_component_exports_and_callables() -> None:
 
 
 def test_tab_module_exports_and_callables() -> None:
-    """Ensures all 5 workflow tab modules export valid render callables."""
+    """Ensures all 6 workflow tab modules export valid render callables."""
     for tab_fn in (
         render_triage_tab,
         render_bom_horizon_tab,
         render_engine_and_import_tab,
         render_scenario_simulator_tab,
         render_audit_and_sql_tab,
+        render_ap_reconciliation_tab,
     ):
         assert callable(tab_fn), f"{tab_fn.__name__} must be callable"
 
 
 def test_streamlit_cockpit_headless_execution(tmp_path, monkeypatch) -> None:
-    """E2E Smoke Test: Executes the complete 5-tab Streamlit UI in sample mode."""
+    """E2E Smoke Test: Executes the complete 6-tab Streamlit UI in sample mode."""
     app_path = Path(__file__).resolve().parents[1] / "src" / "tonoplast" / "app" / "app.py"
     assert app_path.exists(), f"App entrypoint not found at {app_path}"
 
@@ -88,6 +90,8 @@ def test_streamlit_cockpit_headless_execution(tmp_path, monkeypatch) -> None:
             "bom_risk_mart",
             "financial_roi_mart",
             "triage_queue",
+            "ap_reconciliation_mart",
+            "ap_summary",
         ):
             assert m in marts, f"Required mart '{m}' missing from engine output"
         main()
@@ -138,7 +142,9 @@ def test_streamlit_cockpit_empty_workspace(tmp_path, monkeypatch) -> None:
         assert len(marts["triage_queue"]) == 0
         assert len(marts["bom_risk_mart"]) == 0
         assert len(marts["inventory_mart"]) == 0
+        assert len(marts["ap_reconciliation_mart"]) == 0
         assert marts["financial_roi_mart"]["net_exposure"] == 0.0
+        assert marts["financial_roi_mart"]["ap_disputed_cash_amount"] == 0.0
         assert marts["financial_roi_mart"]["estimated_expedite_cost"] == 0.0
         main()
     finally:
@@ -207,9 +213,9 @@ def test_public_demo_session_isolation_and_streamlit_entrypoint(tmp_path, monkey
     streamlit_app = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(streamlit_app)
 
-    monkeypatch.delenv("TONOPLAST_DEMO_MODE", raising=False)
-    monkeypatch.delenv("TONOPLAST_DB_PATH", raising=False)
-    monkeypatch.delenv("TONOPLAST_PUBLIC_DEMO", raising=False)
+    for env_key in ("TONOPLAST_DEMO_MODE", "TONOPLAST_DB_PATH", "TONOPLAST_PUBLIC_DEMO"):
+        monkeypatch.setenv(env_key, "")
+        monkeypatch.delenv(env_key, raising=False)
     streamlit_app.configure_public_demo_env()
 
     created_dirs: list[Path] = []

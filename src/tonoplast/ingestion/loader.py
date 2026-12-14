@@ -9,12 +9,16 @@ requiring proprietary ERP connectors.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from io import BytesIO
+import json
+import math
 from pathlib import Path
 import re
-from typing import Any, BinaryIO, Dict, List, Tuple
+from typing import Any, BinaryIO, Dict, List, Optional, Tuple
 import pandas as pd
+
+from tonoplast.engine.harmonizer import parse_asn_date
 
 
 TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
@@ -206,6 +210,38 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "is_active": ["is_active", "active"],
         },
     },
+    "SUPPLIER_INVOICES": {
+        "required": ["invoice_number", "po_number_ref", "billed_qty", "billed_unit_price"],
+        "defaults": {
+            "invoice_line_id": lambda i: f"INV-LINE-{i + 1:05d}",
+            "invoice_date": None,
+            "supplier_id": "UNSPECIFIED",
+            "po_line_number_ref": 1,
+            "grn_number_ref": "",
+            "raw_supplier_sku": "",
+            "billed_uom": "EA",
+            "billed_line_amount": 0.0,
+            "grn_received_qty": None,
+            "invoice_status": "PENDING_AP_AUDIT",
+            "ingested_at": lambda _: datetime.now(),
+        },
+        "aliases": {
+            "invoice_line_id": ["invoice_line_id", "bill_line_id", "inv_line_id"],
+            "invoice_number": ["invoice_number", "invoice_no", "inv_no", "bill_no", "bill_number", "vendor_invoice_no", "document_no"],
+            "invoice_date": ["invoice_date", "bill_date", "inv_date", "posting_date"],
+            "supplier_id": ["supplier_id", "vendor_id", "vendor_code", "supplier_code"],
+            "po_number_ref": ["po_number_ref", "po_number", "po_no", "po", "purchasing_document"],
+            "po_line_number_ref": ["po_line_number_ref", "po_line", "line_number", "line_no"],
+            "grn_number_ref": ["grn_number_ref", "grn_no", "grn_number", "receipt_no", "asn_number", "asn_no"],
+            "raw_supplier_sku": ["raw_supplier_sku", "supplier_sku", "vendor_sku", "part_number", "sku", "material", "item_code"],
+            "billed_qty": ["billed_qty", "invoice_qty", "invoiced_qty", "qty", "quantity", "billed_quantity"],
+            "billed_uom": ["billed_uom", "uom", "unit", "invoice_uom"],
+            "billed_unit_price": ["billed_unit_price", "unit_price", "invoice_rate", "rate", "price"],
+            "billed_line_amount": ["billed_line_amount", "line_amount", "invoice_amount", "amount", "total_amount", "net_amount"],
+            "grn_received_qty": ["grn_received_qty", "grn_qty", "received_qty", "accepted_qty"],
+            "invoice_status": ["invoice_status", "status", "payment_status"],
+        },
+    },
 }
 
 TEMPLATE_TABLE_ORDER: Tuple[str, ...] = (
@@ -217,6 +253,7 @@ TEMPLATE_TABLE_ORDER: Tuple[str, ...] = (
     "PURCHASE_ORDER_LINES",
     "PRODUCTION_SCHEDULES",
     "ASN_LINES_RAW",
+    "SUPPLIER_INVOICES",
 )
 
 TABLE_DESCRIPTIONS: Dict[str, str] = {
@@ -228,6 +265,7 @@ TABLE_DESCRIPTIONS: Dict[str, str] = {
     "PURCHASE_ORDER_LINES": "Open commercial PO lines used to validate inbound ASN quantities and unit prices.",
     "PRODUCTION_SCHEDULES": "Active production/assembly schedules driving gross burn rate and stoppage exposure.",
     "ASN_LINES_RAW": "Raw inbound supplier dispatch notices (ASNs) queued for SKU/UOM/date harmonization.",
+    "SUPPLIER_INVOICES": "Vendor invoices/bills audited 3-way against PO rates, GRN/ASN receipts, and duplicates.",
 }
 
 _NUMERIC_COLUMNS_BY_TABLE: Dict[str, Tuple[str, ...]] = {
@@ -250,13 +288,139 @@ _NUMERIC_COLUMNS_BY_TABLE: Dict[str, Tuple[str, ...]] = {
         "allocated_to_prod_qty",
         "quality_hold_qty",
     ),
+    "SUPPLIER_INVOICES": ("billed_qty", "billed_unit_price", "billed_line_amount"),
+}
+
+_OPTIONAL_NUMERIC_COLUMNS_BY_TABLE: Dict[str, Tuple[str, ...]] = {
+    "SUPPLIER_INVOICES": ("grn_received_qty",),
 }
 
 _INT_COLUMNS_BY_TABLE: Dict[str, Tuple[str, ...]] = {
     "ASN_LINES_RAW": ("po_line_number_ref",),
     "PURCHASE_ORDER_LINES": ("line_number",),
     "BILL_OF_MATERIALS": ("bom_level",),
+    "SUPPLIER_INVOICES": ("po_line_number_ref",),
 }
+
+_DATE_COLUMNS_BY_TABLE: Dict[str, Tuple[str, ...]] = {
+    "PURCHASE_ORDER_LINES": ("order_date", "promised_delivery_date"),
+    "SUPPLIER_CATALOG_CROSS_REF": ("effective_date",),
+    "SUPPLIER_INVOICES": ("invoice_date",),
+}
+
+_TIMESTAMP_COLUMNS_BY_TABLE: Dict[str, Tuple[str, ...]] = {
+    "ASN_LINES_RAW": ("ingested_at",),
+    "WAREHOUSE_INVENTORY_LEDGER": ("last_cycle_count_ts",),
+    "PRODUCTION_SCHEDULES": ("scheduled_start_ts", "scheduled_end_ts"),
+    "SUPPLIER_INVOICES": ("ingested_at",),
+}
+
+_BOOL_COLUMNS_BY_TABLE: Dict[str, Tuple[str, ...]] = {
+    "SUPPLIER_CATALOG_CROSS_REF": ("is_active",),
+}
+
+_STRING_ID_COLUMNS_BY_TABLE: Dict[str, Tuple[str, ...]] = {
+    "ASN_LINES_RAW": (
+        "asn_line_id",
+        "asn_number",
+        "supplier_id",
+        "po_number_ref",
+        "raw_supplier_sku",
+        "raw_shipped_uom",
+        "raw_shipment_date",
+        "raw_eta_date",
+        "carrier_name",
+        "vehicle_lorry_no",
+        "source_format",
+        "legacy_etl_status",
+        "anomaly_type",
+    ),
+    "ITEM_MASTER": (
+        "internal_part_num",
+        "part_description",
+        "part_category",
+        "base_uom",
+        "criticality_class",
+    ),
+    "BILL_OF_MATERIALS": (
+        "bom_id",
+        "parent_part_num",
+        "component_part_num",
+        "assembly_station_code",
+    ),
+    "PURCHASE_ORDER_LINES": (
+        "po_line_id",
+        "po_number",
+        "supplier_id",
+        "internal_part_num",
+        "ordered_uom",
+        "po_line_status",
+    ),
+    "WAREHOUSE_INVENTORY_LEDGER": (
+        "ledger_id",
+        "facility_code",
+        "storage_bin_id",
+        "internal_part_num",
+    ),
+    "PRODUCTION_SCHEDULES": (
+        "schedule_id",
+        "assembly_line_id",
+        "assembly_line_name",
+        "parent_part_num",
+        "schedule_status",
+    ),
+    "SUPPLIER_MASTER": (
+        "supplier_id",
+        "supplier_name",
+        "tier_level",
+        "industrial_cluster",
+        "state_code",
+        "integration_channel",
+        "default_date_format",
+    ),
+    "SUPPLIER_CATALOG_CROSS_REF": (
+        "cross_ref_id",
+        "supplier_id",
+        "supplier_part_num",
+        "clean_supplier_part_num",
+        "internal_part_num",
+    ),
+    "SUPPLIER_INVOICES": (
+        "invoice_line_id",
+        "invoice_number",
+        "supplier_id",
+        "po_number_ref",
+        "grn_number_ref",
+        "raw_supplier_sku",
+        "billed_uom",
+        "invoice_status",
+    ),
+}
+
+STOCK_BUCKET_MODES: Dict[str, str] = {
+    "gross_physical": "Gross Physical Count (QA hold subtracted from physical stock)",
+    "unrestricted_only": "Unrestricted Stock Only (QA hold is disjoint, e.g. SAP MB52 Unrestricted)",
+}
+
+_STOCK_BUCKET_ALIASES: Dict[str, str] = {
+    "gross": "gross_physical",
+    "gross_physical": "gross_physical",
+    "gross_count": "gross_physical",
+    "unrestricted": "unrestricted_only",
+    "unrestricted_only": "unrestricted_only",
+    "disjoint_unrestricted": "unrestricted_only",
+}
+
+
+def normalize_stock_bucket_mode(mode: str | None) -> str:
+    """Validate and normalize inventory stock-bucket interpretation mode."""
+    if mode is None or not str(mode).strip():
+        return "gross_physical"
+    normalized = _STOCK_BUCKET_ALIASES.get(str(mode).strip().lower())
+    if not normalized:
+        supported = ", ".join(sorted(STOCK_BUCKET_MODES.keys()))
+        raise ValueError(f"Unsupported stock_bucket_mode '{mode}'. Expected one of: {supported}")
+    return normalized
 
 _TEMPLATE_EXAMPLE_ROWS: Dict[str, Dict[str, Any]] = {
     "ITEM_MASTER": {
@@ -350,6 +514,22 @@ _TEMPLATE_EXAMPLE_ROWS: Dict[str, Dict[str, Any]] = {
         "legacy_etl_status": "PENDING_RECON",
         "anomaly_type": "SUPPLIER_DISPATCH_UPLOAD",
     },
+    "SUPPLIER_INVOICES": {
+        "invoice_line_id": "INV-LINE-00001",
+        "invoice_number": "VINV-2026-0001",
+        "invoice_date": "2026-10-13",
+        "supplier_id": "SUP-001",
+        "po_number_ref": "PO-2026-0001",
+        "po_line_number_ref": 1,
+        "grn_number_ref": "ASN-2026-0001",
+        "raw_supplier_sku": "6204ZZ-BOX",
+        "billed_qty": 10.0,
+        "billed_uom": "BOX_100",
+        "billed_unit_price": 25000.0,
+        "billed_line_amount": 250000.0,
+        "grn_received_qty": 1000.0,
+        "invoice_status": "PENDING_AP_AUDIT",
+    },
 }
 
 
@@ -373,28 +553,209 @@ def _normalize_header(col: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", str(col).strip().lower()).strip("_")
 
 
-def load_tabular_file(source: str | Path | bytes | BinaryIO, filename: str | None = None) -> pd.DataFrame:
-    """Loads a CSV or Excel (.xlsx/.xlsm) file into a Pandas DataFrame."""
-    name = (filename or (str(source) if isinstance(source, (str, Path)) else "upload.csv")).lower()
-    if name.endswith((".xlsx", ".xlsm", ".xls")):
-        if isinstance(source, bytes):
-            return pd.read_excel(BytesIO(source), engine="openpyxl")
-        return pd.read_excel(source, engine="openpyxl")
+def _is_excel_filename(name: str) -> bool:
+    return name.lower().endswith((".xlsx", ".xlsm", ".xls"))
+
+
+def list_excel_sheets(source: str | Path | bytes | BinaryIO, filename: str | None = None) -> List[str]:
+    """Return worksheet names for Excel files, or an empty list for CSV files."""
+    name = filename or (str(source) if isinstance(source, (str, Path)) else "upload.csv")
+    if not _is_excel_filename(name):
+        return []
+    import openpyxl
 
     if isinstance(source, bytes):
-        for enc in ("utf-8", "utf-8-sig", "latin-1"):
-            try:
-                return pd.read_csv(BytesIO(source), encoding=enc)
-            except UnicodeDecodeError:
-                continue
-        return pd.read_csv(BytesIO(source))
+        wb = openpyxl.load_workbook(BytesIO(source), read_only=True, data_only=True)
+    else:
+        if hasattr(source, "seek"):
+            source.seek(0)
+        wb = openpyxl.load_workbook(source, read_only=True, data_only=True)
+    try:
+        return list(wb.sheetnames)
+    finally:
+        wb.close()
 
-    for enc in ("utf-8", "utf-8-sig", "latin-1"):
+
+def _read_csv_with_fallback(source: str | Path | bytes | BinaryIO) -> pd.DataFrame:
+    last_exc: Exception | None = None
+    for enc in ("utf-8-sig", "utf-8", "latin-1"):
         try:
-            return pd.read_csv(source, encoding=enc)
-        except UnicodeDecodeError:
+            buf: Any = BytesIO(source) if isinstance(source, bytes) else source
+            if hasattr(buf, "seek"):
+                buf.seek(0)
+            df = pd.read_csv(buf, encoding=enc, dtype=str)
+            if len(df.columns) == 1:
+                header_text = str(df.columns[0])
+                for sep in (";", "\t"):
+                    if sep in header_text:
+                        sep_buf: Any = BytesIO(source) if isinstance(source, bytes) else source
+                        if hasattr(sep_buf, "seek"):
+                            sep_buf.seek(0)
+                        alt_df = pd.read_csv(sep_buf, encoding=enc, sep=sep, dtype=str)
+                        if len(alt_df.columns) > 1:
+                            return alt_df
+            return df
+        except UnicodeDecodeError as exc:
+            last_exc = exc
             continue
-    return pd.read_csv(source)
+    if isinstance(source, bytes):
+        return pd.read_csv(BytesIO(source), dtype=str)
+    if hasattr(source, "seek"):
+        source.seek(0)
+    try:
+        return pd.read_csv(source, dtype=str)
+    except Exception:
+        if last_exc is not None:
+            raise last_exc
+        raise
+
+
+def load_tabular_file(
+    source: str | Path | bytes | BinaryIO,
+    filename: str | None = None,
+    sheet_name: str | int = 0,
+) -> pd.DataFrame:
+    """Loads a CSV or Excel (.xlsx/.xlsm) file into a Pandas DataFrame preserving string ERP IDs."""
+    name = filename or (str(source) if isinstance(source, (str, Path)) else "upload.csv")
+    if _is_excel_filename(name):
+        if isinstance(source, bytes):
+            return pd.read_excel(BytesIO(source), sheet_name=sheet_name, engine="openpyxl", dtype=str)
+        if hasattr(source, "seek"):
+            source.seek(0)
+        return pd.read_excel(source, sheet_name=sheet_name, engine="openpyxl", dtype=str)
+    return _read_csv_with_fallback(source)
+
+
+def get_all_canonical_columns(table_name: str) -> List[str]:
+    """Return ordered canonical column names (required, aliased, and defaulted) for a table."""
+    table_key = table_name.upper()
+    if table_key not in TABLE_SCHEMAS:
+        raise ValueError(f"Unsupported target table '{table_name}'")
+    schema = TABLE_SCHEMAS[table_key]
+    ordered: List[str] = []
+    for col in (*schema["required"], *schema["aliases"].keys(), *schema["defaults"].keys()):
+        if col not in ordered:
+            ordered.append(col)
+    return ordered
+
+
+def _resolve_column_mapping(
+    df: pd.DataFrame,
+    target_table: str,
+    explicit_mapping: Dict[str, str] | None = None,
+) -> Tuple[Dict[str, str], List[str]]:
+    """Resolve 1-to-1 source->canonical column mappings without producing duplicate target columns."""
+    table_key = target_table.upper()
+    schema = TABLE_SCHEMAS.get(table_key)
+    if not schema:
+        raise ValueError(f"Unsupported target table '{target_table}'")
+
+    canonical_cols = get_all_canonical_columns(table_key)
+    canonical_norm_map: Dict[str, str] = {_normalize_header(c): c for c in canonical_cols}
+    alias_lookup: Dict[str, str] = {}
+    for canonical_col, aliases in schema["aliases"].items():
+        alias_lookup[_normalize_header(canonical_col)] = canonical_col
+        for al in aliases:
+            alias_lookup[_normalize_header(al)] = canonical_col
+
+    explicit_clean: Dict[Any, str | None] = {}
+    if explicit_mapping:
+        for k, v in explicit_mapping.items():
+            explicit_clean[k] = str(v).strip() if v is not None and str(v).strip() else None
+
+    rename_map: Dict[Any, str] = {}
+    claimed_targets: Dict[str, Any] = {}
+    suppressed: set[Any] = set()
+    warnings: List[str] = []
+
+    def _lookup_explicit(col: Any) -> Tuple[bool, str | None]:
+        if col in explicit_clean:
+            return True, explicit_clean[col]
+        col_str = str(col)
+        if col_str in explicit_clean:
+            return True, explicit_clean[col_str]
+        return False, None
+
+    # 1. Explicit caller overrides win over auto-detected aliases
+    for orig_col in df.columns:
+        has_override, target = _lookup_explicit(orig_col)
+        if not has_override:
+            continue
+        if target is None:
+            suppressed.add(orig_col)
+            continue
+        if target not in canonical_cols:
+            allowed = ", ".join(canonical_cols)
+            raise ValueError(
+                f"Unknown target column '{target}' for table '{table_key}'. Expected one of: {allowed}"
+            )
+        if target not in claimed_targets:
+            rename_map[orig_col] = target
+            claimed_targets[target] = orig_col
+        else:
+            warnings.append(
+                f"Duplicate mapping for '{target}': skipped '{orig_col}' because '{claimed_targets[target]}' is already mapped."
+            )
+
+    # 2. Exact canonical header matches (excluding suppressed or already-mapped columns)
+    for orig_col in df.columns:
+        if orig_col in suppressed or orig_col in rename_map:
+            continue
+        norm = _normalize_header(str(orig_col))
+        if norm in canonical_norm_map:
+            canon = canonical_norm_map[norm]
+            if canon not in claimed_targets:
+                rename_map[orig_col] = canon
+                claimed_targets[canon] = orig_col
+            else:
+                warnings.append(
+                    f"Duplicate column '{orig_col}' skipped because '{claimed_targets[canon]}' already mapped to '{canon}'."
+                )
+
+    # 3. Alias matches (first matching header wins; duplicate aliases are skipped safely)
+    for orig_col in df.columns:
+        if orig_col in suppressed or orig_col in rename_map:
+            continue
+        norm = _normalize_header(str(orig_col))
+        if norm in alias_lookup:
+            canon = alias_lookup[norm]
+            if canon not in claimed_targets:
+                rename_map[orig_col] = canon
+                claimed_targets[canon] = orig_col
+            else:
+                warnings.append(
+                    f"Duplicate alias column '{orig_col}' skipped because '{claimed_targets[canon]}' already mapped to '{canon}'."
+                )
+
+    return {str(k): v for k, v in rename_map.items()}, warnings
+
+
+def _apply_column_mapping(df: pd.DataFrame, rename_map: Dict[str, str]) -> pd.DataFrame:
+    """Apply 1-to-1 rename mapping while ensuring unique output column names."""
+    clean_df = df.loc[:, ~df.columns.duplicated()].copy()
+    claimed_names = set(rename_map.values())
+    safe_rename: Dict[Any, str] = {}
+    used_names: set[str] = set()
+
+    for col in clean_df.columns:
+        col_key = str(col)
+        if col_key in rename_map:
+            target = rename_map[col_key]
+            safe_rename[col] = target
+            used_names.add(target)
+        elif col_key in claimed_names:
+            # An unmapped column shares a literal name with an explicitly mapped target; park it safely.
+            suffix = 1
+            candidate = f"{col_key}__unmapped"
+            while candidate in claimed_names or candidate in used_names:
+                suffix += 1
+                candidate = f"{col_key}__unmapped_{suffix}"
+            safe_rename[col] = candidate
+            used_names.add(candidate)
+        else:
+            used_names.add(col_key)
+
+    return clean_df.rename(columns=safe_rename).copy()
 
 
 def auto_map_columns(
@@ -403,27 +764,98 @@ def auto_map_columns(
     explicit_mapping: Dict[str, str] | None = None,
 ) -> Tuple[pd.DataFrame, Dict[str, str]]:
     """Renames input columns to canonical Tonoplast schema columns using aliases and overrides."""
-    schema = TABLE_SCHEMAS.get(target_table.upper())
-    if not schema:
-        raise ValueError(f"Unsupported target table '{target_table}'")
-
-    alias_lookup: Dict[str, str] = {}
-    for canonical_col, aliases in schema["aliases"].items():
-        alias_lookup[_normalize_header(canonical_col)] = canonical_col
-        for al in aliases:
-            alias_lookup[_normalize_header(al)] = canonical_col
-
-    rename_map: Dict[str, str] = {}
-    for orig_col in df.columns:
-        if explicit_mapping and orig_col in explicit_mapping:
-            rename_map[orig_col] = explicit_mapping[orig_col]
-            continue
-        norm = _normalize_header(str(orig_col))
-        if norm in alias_lookup:
-            rename_map[orig_col] = alias_lookup[norm]
-
-    mapped_df = df.rename(columns=rename_map).copy()
+    rename_map, _ = _resolve_column_mapping(df, target_table, explicit_mapping=explicit_mapping)
+    mapped_df = _apply_column_mapping(df, rename_map)
     return mapped_df, rename_map
+
+
+def suggest_column_mapping(
+    df: pd.DataFrame,
+    target_table: str,
+    explicit_mapping: Dict[str, str] | None = None,
+) -> Dict[str, str]:
+    """Return a canonical_column -> source_header dictionary for UI column-mapper defaults."""
+    rename_map, _ = _resolve_column_mapping(df, target_table, explicit_mapping=explicit_mapping)
+    return {canon: src for src, canon in rename_map.items()}
+
+
+def build_mapping_profile(
+    table_name: str,
+    explicit_mapping: Dict[str, str],
+    stock_bucket_mode: str = "gross_physical",
+    date_format: str = "DD/MM/YYYY",
+) -> str:
+    """Serialize a reusable JSON column-mapping profile for Tab 3 or REST API uploads."""
+    table_key = table_name.upper()
+    if table_key not in TABLE_SCHEMAS:
+        raise ValueError(f"Unsupported target table '{table_name}'")
+    bucket_mode = normalize_stock_bucket_mode(stock_bucket_mode)
+    clean_map = {str(k): str(v).strip() for k, v in explicit_mapping.items() if v is not None and str(v).strip()}
+    payload: Dict[str, Any] = {
+        "table_name": table_key,
+        "explicit_mapping": clean_map,
+        "date_format": date_format,
+    }
+    if table_key == "WAREHOUSE_INVENTORY_LEDGER":
+        payload["stock_bucket_mode"] = bucket_mode
+    return json.dumps(payload, indent=2)
+
+
+def parse_mapping_profile(
+    raw_payload: bytes | str | Dict[str, Any],
+    target_table: str | None = None,
+) -> Dict[str, Any]:
+    """Parse a mapping profile JSON (either full profile object or plain {source: canonical} map)."""
+    if isinstance(raw_payload, bytes):
+        data = json.loads(raw_payload.decode("utf-8"))
+    elif isinstance(raw_payload, str):
+        data = json.loads(raw_payload)
+    elif isinstance(raw_payload, dict):
+        data = raw_payload
+    else:
+        raise ValueError("Mapping profile must be JSON bytes, string, or object.")
+
+    if not isinstance(data, dict):
+        raise ValueError("Mapping profile JSON must be an object.")
+
+    if "explicit_mapping" in data:
+        raw_map = data["explicit_mapping"]
+        profile_table = str(data.get("table_name") or target_table or "").upper() or None
+        bucket_mode = normalize_stock_bucket_mode(data.get("stock_bucket_mode"))
+        date_fmt = str(data.get("date_format") or "DD/MM/YYYY").strip() or "DD/MM/YYYY"
+    else:
+        raw_map = data
+        profile_table = target_table.upper() if target_table else None
+        bucket_mode = "gross_physical"
+        date_fmt = "DD/MM/YYYY"
+
+    if not isinstance(raw_map, dict):
+        raise ValueError("'explicit_mapping' must be a JSON object mapping source headers to canonical columns.")
+
+    if target_table and profile_table and profile_table != target_table.upper():
+        raise ValueError(
+            f"Mapping profile targets '{profile_table}', which does not match selected table '{target_table.upper()}'."
+        )
+
+    valid_cols = set(get_all_canonical_columns(target_table)) if target_table else None
+    clean_map: Dict[str, str] = {}
+    for src, canon in raw_map.items():
+        if not isinstance(src, str) or (canon is not None and not isinstance(canon, str)):
+            raise ValueError("Mapping keys and target column names must be strings.")
+        if canon is None or not canon.strip():
+            clean_map[src] = ""
+            continue
+        target_col = canon.strip()
+        if valid_cols is not None and target_col not in valid_cols:
+            raise ValueError(f"Unknown target column '{target_col}' for table '{target_table.upper()}'.")
+        clean_map[src] = target_col
+
+    return {
+        "table_name": profile_table or (target_table.upper() if target_table else None),
+        "explicit_mapping": clean_map,
+        "stock_bucket_mode": bucket_mode,
+        "date_format": date_fmt,
+    }
 
 
 def _coerce_numeric_series(series: pd.Series, default: float = 0.0) -> pd.Series:
@@ -433,21 +865,148 @@ def _coerce_numeric_series(series: pd.Series, default: float = 0.0) -> pd.Series
     ).fillna(default)
 
 
+def _coerce_string_value(val: Any) -> str:
+    if val is None or pd.isna(val):
+        return ""
+    if isinstance(val, bool):
+        return str(val)
+    if isinstance(val, int):
+        return str(val)
+    if isinstance(val, float):
+        if math.isnan(val) or math.isinf(val):
+            return ""
+        if val.is_integer():
+            return str(int(val))
+        return str(val)
+    text = str(val).strip()
+    if text.lower() in {"nan", "none", "nat"}:
+        return ""
+    if re.fullmatch(r"\d+\.0+", text):
+        return text.split(".", 1)[0]
+    return text
+
+
+def _coerce_string_series(series: pd.Series) -> pd.Series:
+    return pd.Series([_coerce_string_value(v) for v in series.tolist()], index=series.index, dtype=object)
+
+
+def _coerce_bool_series(series: pd.Series, default: bool = True) -> pd.Series:
+    out: List[bool] = []
+    for val in series.tolist():
+        if val is None or pd.isna(val):
+            out.append(default)
+            continue
+        if isinstance(val, bool):
+            out.append(val)
+            continue
+        text = _coerce_string_value(val).strip().lower()
+        if not text:
+            out.append(default)
+        elif text in {"1", "true", "yes", "y", "active", "on"}:
+            out.append(True)
+        elif text in {"0", "false", "no", "n", "inactive", "off"}:
+            out.append(False)
+        else:
+            out.append(default)
+    return pd.Series(out, index=series.index, dtype=bool)
+
+
+def _normalize_date_series(
+    series: pd.Series,
+    date_format: str = "DD/MM/YYYY",
+    required_non_null: bool = False,
+) -> Tuple[pd.Series, int]:
+    out: List[str | None] = []
+    invalid_count = 0
+    today_iso = datetime.now().date().isoformat()
+
+    for val in series.tolist():
+        if val is None or pd.isna(val):
+            out.append(today_iso if required_non_null else None)
+            continue
+        if isinstance(val, (pd.Timestamp, datetime)):
+            out.append(val.date().isoformat())
+            continue
+        if isinstance(val, date):
+            out.append(val.isoformat())
+            continue
+        raw_str = _coerce_string_value(val)
+        if not raw_str:
+            out.append(today_iso if required_non_null else None)
+            continue
+        parsed = parse_asn_date(raw_str, supplier_date_fmt=date_format)
+        if parsed is None:
+            invalid_count += 1
+            out.append(today_iso if required_non_null else None)
+        else:
+            out.append(parsed.isoformat())
+
+    return pd.Series(out, index=series.index, dtype=object), invalid_count
+
+
+def _normalize_timestamp_series(
+    series: pd.Series,
+    fallback: datetime,
+    date_format: str = "DD/MM/YYYY",
+) -> Tuple[pd.Series, int]:
+    out: List[datetime] = []
+    invalid_count = 0
+    dayfirst = date_format.strip().upper().startswith(("DD", "D/", "D-", "D."))
+
+    for val in series.tolist():
+        if val is None or pd.isna(val):
+            out.append(fallback)
+            continue
+        if isinstance(val, pd.Timestamp):
+            out.append(val.to_pydatetime().replace(tzinfo=None))
+            continue
+        if isinstance(val, datetime):
+            out.append(val.replace(tzinfo=None))
+            continue
+        if isinstance(val, date):
+            out.append(datetime.combine(val, datetime.min.time()))
+            continue
+        raw_str = _coerce_string_value(val)
+        if not raw_str:
+            out.append(fallback)
+            continue
+        parsed_ts = pd.to_datetime(raw_str, dayfirst=dayfirst, errors="coerce")
+        if pd.notna(parsed_ts):
+            out.append(pd.Timestamp(parsed_ts).to_pydatetime().replace(tzinfo=None))
+            continue
+        parsed_d = parse_asn_date(raw_str, supplier_date_fmt=date_format)
+        if parsed_d is not None:
+            out.append(datetime.combine(parsed_d, datetime.min.time()))
+        else:
+            invalid_count += 1
+            out.append(fallback)
+
+    return pd.Series(out, index=series.index, dtype=object), invalid_count
+
+
 def validate_and_prepare_table(
     raw_df: pd.DataFrame,
     target_table: str,
     explicit_mapping: Dict[str, str] | None = None,
+    stock_bucket_mode: str = "gross_physical",
+    date_format: str = "DD/MM/YYYY",
 ) -> IngestionReport:
-    """Maps columns, checks required fields, populates defaults, and cleans numeric/key types."""
+    """Maps columns, checks required fields, populates defaults, and cleans numeric/date/ID types."""
     table_key = target_table.upper()
     if table_key not in TABLE_SCHEMAS:
         raise ValueError(f"Unsupported target table '{target_table}'")
+    bucket_mode = normalize_stock_bucket_mode(stock_bucket_mode)
 
     schema = TABLE_SCHEMAS[table_key]
     non_empty_raw = raw_df.dropna(how="all")
-    df, rename_map = auto_map_columns(non_empty_raw, table_key, explicit_mapping=explicit_mapping)
+    rename_map, mapping_warnings = _resolve_column_mapping(
+        non_empty_raw,
+        table_key,
+        explicit_mapping=explicit_mapping,
+    )
+    df = _apply_column_mapping(non_empty_raw, rename_map)
     missing = [col for col in schema["required"] if col not in df.columns]
-    warnings: List[str] = []
+    warnings: List[str] = list(mapping_warnings)
 
     if missing:
         return IngestionReport(
@@ -455,7 +1014,7 @@ def validate_and_prepare_table(
             rows_loaded=0,
             mapped_columns=rename_map,
             missing_required=missing,
-            warnings=[f"Missing required column(s): {', '.join(missing)}"],
+            warnings=warnings + [f"Missing required column(s): {', '.join(missing)}"],
             dataframe=pd.DataFrame(),
         )
 
@@ -465,7 +1024,7 @@ def validate_and_prepare_table(
             rows_loaded=0,
             mapped_columns=rename_map,
             missing_required=[],
-            warnings=["Uploaded file contains headers only (0 non-empty data rows)."],
+            warnings=warnings + ["Uploaded file contains headers only (0 non-empty data rows)."],
             dataframe=df,
         )
 
@@ -488,6 +1047,15 @@ def validate_and_prepare_table(
     }
     table_warnings = _DEFAULT_FIELD_WARNINGS.get(table_key, {})
 
+    # Normalize blank whitespace in defaulted string columns before applying defaults.
+    for col in schema["defaults"]:
+        if col in df.columns and col not in _NUMERIC_COLUMNS_BY_TABLE.get(table_key, ()):
+            cleaned_col = [
+                None if (v is None or pd.isna(v) or str(v).strip() == "") else v
+                for v in df[col].tolist()
+            ]
+            df[col] = pd.Series(cleaned_col, index=df.index, dtype=object)
+
     for col, default_val in schema["defaults"].items():
         if col not in df.columns:
             if callable(default_val):
@@ -500,7 +1068,8 @@ def validate_and_prepare_table(
             if callable(default_val):
                 mask = df[col].isna()
                 if mask.any():
-                    df.loc[mask, col] = [default_val(idx) for idx in range(int(mask.sum()))]
+                    row_positions = [pos for pos, is_null in enumerate(mask.tolist()) if is_null]
+                    df.loc[mask, col] = [default_val(pos) for pos in row_positions]
             elif default_val is None:
                 pass
             else:
@@ -512,9 +1081,54 @@ def validate_and_prepare_table(
         if num_col in df.columns:
             df[num_col] = _coerce_numeric_series(df[num_col], default=0.0)
 
+    for opt_num_col in _OPTIONAL_NUMERIC_COLUMNS_BY_TABLE.get(table_key, ()):
+        if opt_num_col in df.columns:
+            parsed_opt = pd.to_numeric(
+                df[opt_num_col].astype(str).str.replace(",", "", regex=False).str.strip(),
+                errors="coerce",
+            )
+            df[opt_num_col] = pd.Series(
+                [None if pd.isna(v) else float(v) for v in parsed_opt.tolist()],
+                index=df.index,
+                dtype=object,
+            )
+
     for int_col in _INT_COLUMNS_BY_TABLE.get(table_key, ()):
         if int_col in df.columns:
             df[int_col] = _coerce_numeric_series(df[int_col], default=1.0).astype(int)
+
+    for str_col in _STRING_ID_COLUMNS_BY_TABLE.get(table_key, ()):
+        if str_col in df.columns:
+            df[str_col] = _coerce_string_series(df[str_col])
+
+    for bool_col in _BOOL_COLUMNS_BY_TABLE.get(table_key, ()):
+        if bool_col in df.columns:
+            df[bool_col] = _coerce_bool_series(df[bool_col], default=True)
+
+    for date_col in _DATE_COLUMNS_BY_TABLE.get(table_key, ()):
+        if date_col in df.columns:
+            is_req_date = date_col == "effective_date"
+            norm_dates, bad_dates = _normalize_date_series(
+                df[date_col],
+                date_format=date_format,
+                required_non_null=is_req_date,
+            )
+            df[date_col] = norm_dates
+            if bad_dates > 0:
+                action = "defaulted to today" if is_req_date else "set to blank"
+                warnings.append(
+                    f"Column '{date_col}' contained {bad_dates} unparseable date value(s) — {action}."
+                )
+
+    now_ts = datetime.now()
+    for ts_col in _TIMESTAMP_COLUMNS_BY_TABLE.get(table_key, ()):
+        if ts_col in df.columns:
+            norm_ts, bad_ts = _normalize_timestamp_series(df[ts_col], fallback=now_ts, date_format=date_format)
+            df[ts_col] = norm_ts
+            if bad_ts > 0:
+                warnings.append(
+                    f"Column '{ts_col}' contained {bad_ts} unparseable timestamp value(s) — defaulted to current time."
+                )
 
     if table_key == "ASN_LINES_RAW":
         df["raw_supplier_sku"] = df["raw_supplier_sku"].astype(str).str.strip()
@@ -533,9 +1147,31 @@ def validate_and_prepare_table(
             )
 
     if table_key == "WAREHOUSE_INVENTORY_LEDGER":
+        if bucket_mode == "unrestricted_only":
+            df["wms_physical_counted_qty"] = df["wms_physical_counted_qty"] + df["quality_hold_qty"]
+            warnings.append(
+                "Applied 'unrestricted_only' stock bucket mode: added quality_hold_qty to unrestricted stock in "
+                "wms_physical_counted_qty so True ATP preserves the uploaded unrestricted balance."
+            )
         if (df["erp_system_on_hand_qty"] == 0).all() and (df["wms_physical_counted_qty"] > 0).any():
             df["erp_system_on_hand_qty"] = df["wms_physical_counted_qty"]
             warnings.append("erp_system_on_hand_qty defaulted to wms_physical_counted_qty.")
+
+    if table_key == "SUPPLIER_INVOICES":
+        df["raw_supplier_sku"] = df["raw_supplier_sku"].astype(str).str.strip()
+        df["billed_uom"] = (
+            df["billed_uom"].astype(str).str.strip().replace("", "EA").str.upper()
+        )
+        zero_amt_mask = df["billed_line_amount"] <= 0
+        if zero_amt_mask.any():
+            df.loc[zero_amt_mask, "billed_line_amount"] = (
+                df.loc[zero_amt_mask, "billed_qty"] * df.loc[zero_amt_mask, "billed_unit_price"]
+            ).round(2)
+        zero_rate_mask = (df["billed_unit_price"] <= 0) & (df["billed_qty"] > 0) & (df["billed_line_amount"] > 0)
+        if zero_rate_mask.any():
+            df.loc[zero_rate_mask, "billed_unit_price"] = (
+                df.loc[zero_rate_mask, "billed_line_amount"] / df.loc[zero_rate_mask, "billed_qty"]
+            ).round(4)
 
     return IngestionReport(
         table_name=table_key,

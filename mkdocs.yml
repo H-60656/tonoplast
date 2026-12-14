@@ -58,6 +58,8 @@ plugins:
 nav:
   - Overview: index.md
   - Quickstart & Operations: run-guide.md
+  - Case Studies:
+      - 3-Way AP & Shortage Recovery: case-studies/3-way-ap-and-shortage-recovery.md
   - Problem Guides:
       - Fix Supplier SKU & UOM Drift: guides/sku-uom-harmonization.md
       - Catch Phantom Stock (True ATP): guides/true-atp-phantom-stock.md

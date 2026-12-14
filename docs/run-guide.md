@@ -44,7 +44,7 @@ tonoplast serve --demo
 # Validate CSV/XLSX files against TABLE_SCHEMAS before loading
 tonoplast validate path/to/asn_lines_raw.csv --table ASN_LINES_RAW
 
-# Run headless DuckDB reconciliation and export the 5-sheet workbook
+# Run headless DuckDB reconciliation and export the 6-sheet workbook
 tonoplast audit --demo --out tonoplast_reconciliation_pack.xlsx
 ```
 
@@ -68,14 +68,14 @@ By default (`TONOPLAST_DEMO_MODE=false`), Tonoplast initializes empty DuckDB sch
 Download blank CSV or multi-sheet Excel templates from **Tab 3 (`3. Import & Templates`)** or the REST API:
 
 ```bash
-# Download an 8-sheet starter Excel workbook (guide + 8 canonical sheets)
+# Download a 10-sheet starter Excel workbook (guide + 9 canonical sheets)
 curl -o tonoplast_starter_templates.xlsx "http://localhost:8000/api/v1/templates?include_examples=true"
 
 # Upload a supplier CSV/XLSX sheet
 curl -X POST http://localhost:8000/api/v1/ingest/ASN_LINES_RAW \
   -F "file=@path/to/supplier_dispatches.xlsx"
 
-# Download the 5-sheet Excel Reconciliation & Discrepancy Pack
+# Download the 6-sheet Excel Reconciliation & 3-Way AP Discrepancy Pack
 curl -o tonoplast_reconciliation_pack.xlsx http://localhost:8000/api/v1/export/reconciliation
 ```
 
@@ -95,6 +95,7 @@ Supported tables (`TABLE_SCHEMAS` in [`src/tonoplast/ingestion/loader.py`](https
 - `PRODUCTION_SCHEDULES`
 - `SUPPLIER_MASTER`
 - `SUPPLIER_CATALOG_CROSS_REF`
+- `SUPPLIER_INVOICES`
 
 To regenerate the built-in synthetic sample dataset (`seed = 202610`):
 

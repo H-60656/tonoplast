@@ -2,7 +2,7 @@
 
 Tonoplast normalizes incoming `.csv`, `.xlsx`, and `.xlsm` files via [`src/tonoplast/ingestion/loader.py`](https://github.com/tonoplast-labs/tonoplast/blob/main/src/tonoplast/ingestion/loader.py) before syncing into DuckDB (`src/tonoplast/engine/schema.sql`).
 
-Headers are normalized with lowercase alphanumeric underscores (`re.sub(r"[^a-z0-9]+", "_", col.strip().lower()).strip("_")`), so `"In Quality Insp."` matches `"in_quality_insp"`, `"Purchasing Document"` matches `"purchasing_document"`, and `"Shipped Qty"` matches `"shipped_qty"`.
+Headers are normalized with lowercase alphanumeric underscores (`re.sub(r"[^a-z0-9]+", "_", col.strip().lower()).strip("_")`), so `"In Quality Insp."` matches `"in_quality_insp"`, `"Purchasing Document"` matches `"purchasing_document"`, and `"Shipped Qty"` matches `"shipped_qty"`. Custom headers can also be mapped interactively in **Tab 3 (Import & Templates)** or via `explicit_mapping` on `POST /api/v1/ingest/{table_name}` without editing `loader.py`.
 
 ---
 
@@ -18,6 +18,7 @@ Headers are normalized with lowercase alphanumeric underscores (`re.sub(r"[^a-z0
 | 6 | `PURCHASE_ORDER_LINES` | Open commercial PO lines used to validate inbound ASNs | `po_number`, `internal_part_num`, `ordered_qty` |
 | 7 | `PRODUCTION_SCHEDULES` | Active line schedules driving gross burn & stoppage exposure | `assembly_line_id`, `parent_part_num`, `planned_output_units` |
 | 8 | `ASN_LINES_RAW` | Raw inbound supplier dispatch notices queued for harmonization | `po_number_ref`, `raw_supplier_sku`, `raw_shipped_qty`, `raw_shipped_uom` |
+| 9 | `SUPPLIER_INVOICES` | Vendor bills audited 3-way against PO rates & GRN receipts | `invoice_number`, `po_number_ref`, `billed_qty`, `billed_unit_price` |
 
 ---
 
@@ -79,6 +80,7 @@ Headers are normalized with lowercase alphanumeric underscores (`re.sub(r"[^a-z0
 ### 5. `WAREHOUSE_INVENTORY_LEDGER` (includes SAP MB52 aliases)
 - **Required:** `internal_part_num`, `wms_physical_counted_qty`
 - **Defaults:** `ledger_id="INV-UPL-00001..."`, `facility_code="PLANT-1-STORE"`, `storage_bin_id="BIN-DEFAULT"`, `erp_system_on_hand_qty=0.0` (auto-set to `wms_physical_counted_qty` when ERP book is omitted/zero and physical > 0), `allocated_to_prod_qty=0.0`, `quality_hold_qty=0.0`, `last_cycle_count_ts`
+- **Stock-Bucket Mode:** `gross_physical` (default: QA hold subtracted from physical count) or `unrestricted_only` (for disjoint ERP exports like SAP MB52 `Unrestricted` + `In Quality Insp.`).
 - **Aliases:**
   - `ledger_id`: `ledger_id`
   - `facility_code`: `facility_code`, `plant`, `warehouse`
@@ -101,8 +103,8 @@ Headers are normalized with lowercase alphanumeric underscores (`re.sub(r"[^a-z0
   - `ordered_qty`: `ordered_qty`, `order_qty`, `qty`, `open_quantity`
   - `ordered_uom`: `ordered_uom`, `uom`, `unit`, `order_unit`
   - `unit_price`: `unit_price`, `unit_price_inr`, `price`
-  - `order_date`: `order_date` (`DATE` column — use ISO `YYYY-MM-DD` or Excel date cells)
-  - `promised_delivery_date`: `promised_delivery_date`, `promised_date`, `due_date`, `delivery_date` (`DATE` column — use ISO `YYYY-MM-DD` or Excel date cells)
+  - `order_date`: `order_date` (`DATE` column — ISO `YYYY-MM-DD`, regional `DD.MM.YYYY` / `DD/MM/YYYY`, or Excel date cells)
+  - `promised_delivery_date`: `promised_delivery_date`, `promised_date`, `due_date`, `delivery_date` (`DATE` column — ISO `YYYY-MM-DD`, regional `DD.MM.YYYY` / `DD/MM/YYYY`, or Excel date cells)
   - `po_line_status`: `po_line_status`, `status`
 
 ### 7. `PRODUCTION_SCHEDULES`
@@ -138,11 +140,30 @@ Headers are normalized with lowercase alphanumeric underscores (`re.sub(r"[^a-z0
   - `legacy_etl_status`: `legacy_etl_status`, `erp_status`, `etl_status`
   - `anomaly_type`: `anomaly_type`, `defect_type`, `reason`
 
+### 9. `SUPPLIER_INVOICES`
+- **Required:** `invoice_number`, `po_number_ref`, `billed_qty`, `billed_unit_price`
+- **Defaults:** `invoice_line_id="INV-LINE-00001..."`, `invoice_date=None`, `supplier_id="UNSPECIFIED"`, `po_line_number_ref=1`, `grn_number_ref=""`, `raw_supplier_sku=""`, `billed_uom="EA"`, `billed_line_amount` (auto-derived as `billed_qty * billed_unit_price` when omitted), `grn_received_qty=None` (defaults to harmonized ASN/GRN receipt qty in SQL when omitted), `invoice_status="PENDING_AP_AUDIT"`, `ingested_at`
+- **Aliases:**
+  - `invoice_line_id`: `invoice_line_id`, `bill_line_id`, `inv_line_id`
+  - `invoice_number`: `invoice_number`, `invoice_no`, `inv_no`, `bill_no`, `bill_number`, `vendor_invoice_no`, `document_no`
+  - `invoice_date`: `invoice_date`, `bill_date`, `inv_date`, `posting_date`
+  - `supplier_id`: `supplier_id`, `vendor_id`, `vendor_code`, `supplier_code`
+  - `po_number_ref`: `po_number_ref`, `po_number`, `po_no`, `po`, `purchasing_document`
+  - `po_line_number_ref`: `po_line_number_ref`, `po_line`, `line_number`, `line_no`
+  - `grn_number_ref`: `grn_number_ref`, `grn_no`, `grn_number`, `receipt_no`, `asn_number`, `asn_no`
+  - `raw_supplier_sku`: `raw_supplier_sku`, `supplier_sku`, `vendor_sku`, `part_number`, `sku`, `material`, `item_code`
+  - `billed_qty`: `billed_qty`, `invoice_qty`, `invoiced_qty`, `qty`, `quantity`, `billed_quantity`
+  - `billed_uom`: `billed_uom`, `uom`, `unit`, `invoice_uom`
+  - `billed_unit_price`: `billed_unit_price`, `unit_price`, `invoice_rate`, `rate`, `price`
+  - `billed_line_amount`: `billed_line_amount`, `line_amount`, `invoice_amount`, `amount`, `total_amount`, `net_amount`
+  - `grn_received_qty`: `grn_received_qty`, `grn_qty`, `received_qty`, `accepted_qty`
+  - `invoice_status`: `invoice_status`, `status`, `payment_status`
+
 ---
 
 ## Internal Engine & Audit Tables
 
-In addition to the 8 ingestion tables above, [`src/tonoplast/engine/schema.sql`](https://github.com/tonoplast-labs/tonoplast/blob/main/src/tonoplast/engine/schema.sql) manages 4 internal DuckDB tables:
+In addition to the 9 ingestion tables above, [`src/tonoplast/engine/schema.sql`](https://github.com/tonoplast-labs/tonoplast/blob/main/src/tonoplast/engine/schema.sql) manages 4 internal DuckDB tables:
 - `ASN_PLANNER_OVERRIDES`: Approved SKU/UOM/ETA overrides (`asn_line_id` primary key).
 - `AUDIT_LOG_LEDGER`: Sequential SHA-256 hash-chained log (`sha256_hash`, `prev_hash`).
 - `SIMULATION_PARAMETERS`: Session-isolated what-if stress test sliders keyed by `session_id`.
