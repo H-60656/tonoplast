@@ -15,6 +15,7 @@ from tonoplast.ingestion import (
     build_mapping_profile,
     load_tabular_file,
     parse_mapping_profile,
+    suggest_column_mapping,
     validate_and_prepare_table,
 )
 
@@ -539,6 +540,209 @@ def test_sap_mb52_and_me2n_round_trip(tmp_path) -> None:
         ]
 
 
+def test_tallyprime_stock_summary_and_purchase_register_round_trip(tmp_path) -> None:
+    """Verifies anonymized TallyPrime Stock Summary and Purchase Register exports round-trip via loader, API, and DuckDB."""
+    stock_summary_csv = (
+        b"Stock Item,Closing Balance\n"
+        b'TP-ITEM-1001,"1,400"\n'
+        b"TP-ITEM-1002,275\n"
+    )
+
+    raw_stock = load_tabular_file(stock_summary_csv, filename="tally_stock_summary.csv")
+    rep_stock = validate_and_prepare_table(raw_stock, "WAREHOUSE_INVENTORY_LEDGER")
+    assert rep_stock.is_valid is True
+    assert rep_stock.rows_loaded == 2
+    assert rep_stock.mapped_columns == {
+        "Stock Item": "internal_part_num",
+        "Closing Balance": "wms_physical_counted_qty",
+    }
+    assert rep_stock.dataframe.iloc[0]["internal_part_num"] == "TP-ITEM-1001"
+    assert float(rep_stock.dataframe.iloc[0]["wms_physical_counted_qty"]) == 1400.0
+    assert float(rep_stock.dataframe.iloc[0]["erp_system_on_hand_qty"]) == 1400.0
+
+    purchase_reg_buf = BytesIO()
+    pd.DataFrame(
+        [
+            {
+                "Purchase Order#": "TP-PO-2026-001",
+                "Vendor Name": "Vendor Alpha",
+                "Stock Item": "TP-ITEM-1001",
+                "Quantity Ordered": 600,
+                "UOM": "EA",
+            },
+            {
+                "Purchase Order#": "TP-PO-2026-002",
+                "Vendor Name": "Vendor Beta",
+                "Stock Item": "TP-ITEM-1002",
+                "Quantity Ordered": 150,
+                "UOM": "KG",
+            },
+        ]
+    ).to_excel(purchase_reg_buf, index=False, engine="openpyxl")
+    purchase_reg_bytes = purchase_reg_buf.getvalue()
+
+    raw_po = load_tabular_file(purchase_reg_bytes, filename="tally_purchase_register.xlsx")
+    rep_po = validate_and_prepare_table(raw_po, "PURCHASE_ORDER_LINES")
+    assert rep_po.is_valid is True
+    assert rep_po.rows_loaded == 2
+    assert rep_po.mapped_columns == {
+        "Purchase Order#": "po_number",
+        "Vendor Name": "supplier_id",
+        "Stock Item": "internal_part_num",
+        "Quantity Ordered": "ordered_qty",
+        "UOM": "ordered_uom",
+    }
+    assert rep_po.dataframe.iloc[0]["po_number"] == "TP-PO-2026-001"
+    assert rep_po.dataframe.iloc[0]["supplier_id"] == "Vendor Alpha"
+    assert rep_po.dataframe.iloc[0]["internal_part_num"] == "TP-ITEM-1001"
+    assert float(rep_po.dataframe.iloc[0]["ordered_qty"]) == 600.0
+    assert rep_po.dataframe.iloc[0]["ordered_uom"] == "EA"
+
+    api = create_app(data_dir=str(tmp_path), db_path=":memory:", demo_mode=False, shared=False)
+    with TestClient(api) as client:
+        r_stock = client.post(
+            "/api/v1/ingest/WAREHOUSE_INVENTORY_LEDGER",
+            files={"file": ("tally_stock_summary.csv", stock_summary_csv, "text/csv")},
+        )
+        assert r_stock.status_code == 200
+        assert r_stock.json()["rows_loaded"] == 2
+
+        r_po = client.post(
+            "/api/v1/ingest/PURCHASE_ORDER_LINES",
+            files={
+                "file": (
+                    "tally_purchase_register.xlsx",
+                    purchase_reg_bytes,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
+            },
+        )
+        assert r_po.status_code == 200
+        assert r_po.json()["rows_loaded"] == 2
+
+        assert len(api.state.client.tables["WAREHOUSE_INVENTORY_LEDGER"]) == 2
+        assert len(api.state.client.tables["PURCHASE_ORDER_LINES"]) == 2
+        assert client.get("/api/v1/summary").status_code == 200
+
+        inv_rows = api.state.client.conn.execute(
+            "SELECT internal_part_num, wms_physical_counted_qty, erp_system_on_hand_qty "
+            "FROM tonoplast.WAREHOUSE_INVENTORY_LEDGER ORDER BY internal_part_num"
+        ).fetchall()
+        assert inv_rows == [
+            ("TP-ITEM-1001", 1400.0, 1400.0),
+            ("TP-ITEM-1002", 275.0, 275.0),
+        ]
+
+        po_rows = api.state.client.conn.execute(
+            "SELECT po_number, supplier_id, internal_part_num, ordered_qty, ordered_uom "
+            "FROM tonoplast.PURCHASE_ORDER_LINES ORDER BY po_number"
+        ).fetchall()
+        assert po_rows == [
+            ("TP-PO-2026-001", "Vendor Alpha", "TP-ITEM-1001", 600.0, "EA"),
+            ("TP-PO-2026-002", "Vendor Beta", "TP-ITEM-1002", 150.0, "KG"),
+        ]
+
+
+def test_zoho_inventory_po_and_item_round_trip(tmp_path) -> None:
+    """Verifies anonymized Zoho Inventory PO and Item CSV/XLSX exports round-trip via loader, API, and DuckDB."""
+    zoho_po_csv = (
+        b"Purchase Order#,Vendor Name,Item Name,SKU,Quantity Ordered,UOM\n"
+        b'PO-ZH-5001,Supplier One,Deep Groove Bearing,ZH-SKU-1001,"1,200",EA\n'
+        b"PO-ZH-5002,Supplier Two,Steel Shaft,ZH-SKU-1002,350,PCS\n"
+    )
+
+    raw_zoho_po = load_tabular_file(zoho_po_csv, filename="zoho_purchase_orders.csv")
+    rep_zoho_po = validate_and_prepare_table(raw_zoho_po, "PURCHASE_ORDER_LINES")
+    assert rep_zoho_po.is_valid is True
+    assert rep_zoho_po.rows_loaded == 2
+    assert rep_zoho_po.mapped_columns == {
+        "Purchase Order#": "po_number",
+        "Vendor Name": "supplier_id",
+        "SKU": "internal_part_num",
+        "Quantity Ordered": "ordered_qty",
+        "UOM": "ordered_uom",
+    }
+    assert any("Item Name" in w and "internal_part_num" in w for w in rep_zoho_po.warnings)
+    assert suggest_column_mapping(raw_zoho_po, "PURCHASE_ORDER_LINES")["internal_part_num"] == "SKU"
+    assert rep_zoho_po.dataframe.iloc[0]["po_number"] == "PO-ZH-5001"
+    assert rep_zoho_po.dataframe.iloc[0]["supplier_id"] == "Supplier One"
+    assert rep_zoho_po.dataframe.iloc[0]["internal_part_num"] == "ZH-SKU-1001"
+    assert float(rep_zoho_po.dataframe.iloc[0]["ordered_qty"]) == 1200.0
+    assert rep_zoho_po.dataframe.iloc[0]["ordered_uom"] == "EA"
+
+    zoho_item_only_buf = BytesIO()
+    pd.DataFrame(
+        [
+            {
+                "Purchase Order#": "PO-ZH-5003",
+                "Vendor Name": "Supplier Three",
+                "Item Name": "ZH-ITEM-FALLBACK-01",
+                "Quantity Ordered": 80,
+                "UOM": "BOX",
+            }
+        ]
+    ).to_excel(zoho_item_only_buf, index=False, engine="openpyxl")
+    zoho_item_only_bytes = zoho_item_only_buf.getvalue()
+
+    raw_zoho_fallback = load_tabular_file(zoho_item_only_bytes, filename="zoho_po_item_name.xlsx")
+    rep_zoho_fallback = validate_and_prepare_table(raw_zoho_fallback, "PURCHASE_ORDER_LINES")
+    assert rep_zoho_fallback.is_valid is True
+    assert rep_zoho_fallback.mapped_columns["Item Name"] == "internal_part_num"
+    assert rep_zoho_fallback.dataframe.iloc[0]["internal_part_num"] == "ZH-ITEM-FALLBACK-01"
+
+    zoho_items_csv = (
+        b"SKU,Item Name,UOM\n"
+        b"ZH-SKU-1001,Deep Groove Bearing,EA\n"
+        b"ZH-SKU-1002,Steel Shaft,PCS\n"
+    )
+    raw_items = load_tabular_file(zoho_items_csv, filename="zoho_items.csv")
+    rep_items = validate_and_prepare_table(raw_items, "ITEM_MASTER")
+    assert rep_items.is_valid is True
+    assert rep_items.mapped_columns == {
+        "SKU": "internal_part_num",
+        "Item Name": "part_description",
+        "UOM": "base_uom",
+    }
+
+    api = create_app(data_dir=str(tmp_path), db_path=":memory:", demo_mode=False, shared=False)
+    with TestClient(api) as client:
+        r_items = client.post(
+            "/api/v1/ingest/ITEM_MASTER",
+            files={"file": ("zoho_items.csv", zoho_items_csv, "text/csv")},
+        )
+        assert r_items.status_code == 200
+        assert r_items.json()["rows_loaded"] == 2
+
+        r_po = client.post(
+            "/api/v1/ingest/PURCHASE_ORDER_LINES",
+            files={"file": ("zoho_purchase_orders.csv", zoho_po_csv, "text/csv")},
+        )
+        assert r_po.status_code == 200
+        assert r_po.json()["rows_loaded"] == 2
+
+        assert len(api.state.client.tables["ITEM_MASTER"]) == 2
+        assert len(api.state.client.tables["PURCHASE_ORDER_LINES"]) == 2
+        assert client.get("/api/v1/summary").status_code == 200
+
+        item_rows = api.state.client.conn.execute(
+            "SELECT internal_part_num, part_description, base_uom "
+            "FROM tonoplast.ITEM_MASTER ORDER BY internal_part_num"
+        ).fetchall()
+        assert item_rows == [
+            ("ZH-SKU-1001", "Deep Groove Bearing", "EA"),
+            ("ZH-SKU-1002", "Steel Shaft", "PCS"),
+        ]
+
+        po_rows = api.state.client.conn.execute(
+            "SELECT po_number, supplier_id, internal_part_num, ordered_qty, ordered_uom "
+            "FROM tonoplast.PURCHASE_ORDER_LINES ORDER BY po_number"
+        ).fetchall()
+        assert po_rows == [
+            ("PO-ZH-5001", "Supplier One", "ZH-SKU-1001", 1200.0, "EA"),
+            ("PO-ZH-5002", "Supplier Two", "ZH-SKU-1002", 350.0, "PCS"),
+        ]
+
+
 def test_issue7_regional_dates_string_ids_and_duplicate_aliases(tmp_path) -> None:
     """Covers #7: regional DATE normalization, leading-zero / .0 ID preservation, and duplicate alias safety."""
     # 1. Regional dates (DD.MM.YYYY, DD/MM/YYYY, and invalid date fallback) insert cleanly into DuckDB DATE columns
@@ -620,6 +824,16 @@ def test_issue7_regional_dates_string_ids_and_duplicate_aliases(tmp_path) -> Non
     assert rep_dup.dataframe.columns.is_unique
     assert rep_dup.dataframe.iloc[0]["storage_bin_id"] == "SL1"
     assert any("Location" in w and "storage_bin_id" in w for w in rep_dup.warnings)
+
+    # Higher-priority alias wins even when lower-priority alias appears earlier
+    dup_rev = pd.DataFrame(
+        [{"Material": "0001", "Location": "LOC1", "Storage Location": "SL1", "Unrestricted": 10}]
+    )
+    rep_rev = validate_and_prepare_table(dup_rev, "WAREHOUSE_INVENTORY_LEDGER")
+    assert rep_rev.is_valid is True
+    assert rep_rev.dataframe.columns.is_unique
+    assert rep_rev.dataframe.iloc[0]["storage_bin_id"] == "SL1"
+    assert any("Location" in w and "storage_bin_id" in w for w in rep_rev.warnings)
 
     # Exact canonical column wins over alias regardless of column order
     dup_exact = pd.DataFrame(

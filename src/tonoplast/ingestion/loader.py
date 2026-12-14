@@ -68,8 +68,8 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "criticality_class": "B",
         },
         "aliases": {
-            "internal_part_num": ["internal_part_num", "part_num", "part_no", "sku", "material_code"],
-            "part_description": ["part_description", "description", "part_name", "material_desc"],
+            "internal_part_num": ["internal_part_num", "part_num", "part_no", "sku", "material_code", "stock_item"],
+            "part_description": ["part_description", "description", "part_name", "material_desc", "item_name"],
             "part_category": ["part_category", "category", "commodity"],
             "base_uom": ["base_uom", "uom", "base_unit", "unit"],
             "standard_pack_size_ea": ["standard_pack_size_ea", "pack_size", "std_pack"],
@@ -112,11 +112,19 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
         },
         "aliases": {
             "po_line_id": ["po_line_id"],
-            "po_number": ["po_number", "po_no", "po", "purchasing_document"],
+            "po_number": ["po_number", "po_no", "po", "purchasing_document", "purchase_order"],
             "line_number": ["line_number", "po_line", "line_no"],
-            "supplier_id": ["supplier_id", "vendor_id"],
-            "internal_part_num": ["internal_part_num", "part_num", "sku", "material_code", "material"],
-            "ordered_qty": ["ordered_qty", "order_qty", "qty", "open_quantity"],
+            "supplier_id": ["supplier_id", "vendor_id", "vendor_name"],
+            "internal_part_num": [
+                "internal_part_num",
+                "part_num",
+                "sku",
+                "material_code",
+                "material",
+                "stock_item",
+                "item_name",
+            ],
+            "ordered_qty": ["ordered_qty", "order_qty", "qty", "open_quantity", "quantity_ordered"],
             "ordered_uom": ["ordered_uom", "uom", "unit", "order_unit"],
             "unit_price": ["unit_price", "unit_price_inr", "price"],
             "order_date": ["order_date"],
@@ -138,10 +146,25 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
         "aliases": {
             "ledger_id": ["ledger_id"],
             "facility_code": ["facility_code", "plant", "warehouse"],
-            "storage_bin_id": ["storage_bin_id", "bin_id", "bin", "location", "storage_location"],
-            "internal_part_num": ["internal_part_num", "part_num", "sku", "material_code", "material"],
+            "storage_bin_id": ["storage_bin_id", "bin_id", "bin", "storage_location", "location"],
+            "internal_part_num": [
+                "internal_part_num",
+                "part_num",
+                "sku",
+                "material_code",
+                "material",
+                "stock_item",
+                "item_name",
+            ],
             "erp_system_on_hand_qty": ["erp_system_on_hand_qty", "erp_on_hand", "book_qty"],
-            "wms_physical_counted_qty": ["wms_physical_counted_qty", "physical_qty", "wms_qty", "counted_qty", "unrestricted"],
+            "wms_physical_counted_qty": [
+                "wms_physical_counted_qty",
+                "physical_qty",
+                "wms_qty",
+                "counted_qty",
+                "unrestricted",
+                "closing_balance",
+            ],
             "allocated_to_prod_qty": ["allocated_to_prod_qty", "allocated_qty", "reserved_qty"],
             "quality_hold_qty": ["quality_hold_qty", "hold_qty", "quarantine_qty", "in_quality_insp"],
         },
@@ -652,11 +675,13 @@ def _resolve_column_mapping(
 
     canonical_cols = get_all_canonical_columns(table_key)
     canonical_norm_map: Dict[str, str] = {_normalize_header(c): c for c in canonical_cols}
-    alias_lookup: Dict[str, str] = {}
+    alias_lookup: Dict[str, Tuple[str, int]] = {}
     for canonical_col, aliases in schema["aliases"].items():
-        alias_lookup[_normalize_header(canonical_col)] = canonical_col
-        for al in aliases:
-            alias_lookup[_normalize_header(al)] = canonical_col
+        alias_lookup[_normalize_header(canonical_col)] = (canonical_col, -1)
+        for idx, al in enumerate(aliases):
+            norm_al = _normalize_header(al)
+            if norm_al not in alias_lookup:
+                alias_lookup[norm_al] = (canonical_col, idx)
 
     explicit_clean: Dict[Any, str | None] = {}
     if explicit_mapping:
@@ -712,19 +737,37 @@ def _resolve_column_mapping(
                     f"Duplicate column '{orig_col}' skipped because '{claimed_targets[canon]}' already mapped to '{canon}'."
                 )
 
-    # 3. Alias matches (first matching header wins; duplicate aliases are skipped safely)
+    # 3. Alias matches (more specific alias-list order wins; ties keep first header; duplicates warn safely)
+    locked_targets = set(claimed_targets.keys())
+    alias_winners: Dict[str, Tuple[Any, int]] = {}
     for orig_col in df.columns:
         if orig_col in suppressed or orig_col in rename_map:
             continue
         norm = _normalize_header(str(orig_col))
         if norm in alias_lookup:
-            canon = alias_lookup[norm]
-            if canon not in claimed_targets:
-                rename_map[orig_col] = canon
-                claimed_targets[canon] = orig_col
-            else:
+            canon, priority = alias_lookup[norm]
+            if canon in locked_targets:
                 warnings.append(
                     f"Duplicate alias column '{orig_col}' skipped because '{claimed_targets[canon]}' already mapped to '{canon}'."
+                )
+                continue
+            existing = alias_winners.get(canon)
+            if existing is None:
+                rename_map[orig_col] = canon
+                claimed_targets[canon] = orig_col
+                alias_winners[canon] = (orig_col, priority)
+            elif priority < existing[1]:
+                prev_col = existing[0]
+                del rename_map[prev_col]
+                rename_map[orig_col] = canon
+                claimed_targets[canon] = orig_col
+                alias_winners[canon] = (orig_col, priority)
+                warnings.append(
+                    f"Duplicate alias column '{prev_col}' skipped because '{orig_col}' already mapped to '{canon}'."
+                )
+            else:
+                warnings.append(
+                    f"Duplicate alias column '{orig_col}' skipped because '{existing[0]}' already mapped to '{canon}'."
                 )
 
     return {str(k): v for k, v in rename_map.items()}, warnings
