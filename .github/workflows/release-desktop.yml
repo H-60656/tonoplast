@@ -1,0 +1,80 @@
+name: Desktop Binaries & Releases
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact-name: tonoplast-desktop-windows-x64
+          - os: macos-latest
+            artifact-name: tonoplast-desktop-macos
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Tonoplast desktop dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[desktop]"
+
+      - name: Build standalone desktop bundle
+        run: pyinstaller --clean --noconfirm packaging/pyinstaller/tonoplast.spec
+
+      - name: Verify headless audit inside built binary
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            ./dist/Tonoplast/tonoplast-cli.exe --desktop-server audit --demo --input-dir dist/smoke_ws --json --out dist/smoke_pack.xlsx
+            rm -rf dist/smoke_pack.xlsx dist/smoke_ws
+            powershell -Command "Compress-Archive -Path dist/Tonoplast -DestinationPath dist/${{ matrix.artifact-name }}.zip -Force"
+          else
+            ./dist/Tonoplast/tonoplast-cli --desktop-server audit --demo --input-dir dist/smoke_ws --json --out dist/smoke_pack.xlsx
+            rm -rf dist/smoke_pack.xlsx dist/smoke_ws
+            tar -czf dist/${{ matrix.artifact-name }}.tar.gz -C dist Tonoplast
+          fi
+
+      - name: Upload workflow build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact-name }}
+          path: |
+            dist/${{ matrix.artifact-name }}.zip
+            dist/${{ matrix.artifact-name }}.tar.gz
+          if-no-files-found: ignore
+
+  publish-release:
+    needs: build-desktop
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download compiled desktop archives
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Attach desktop archives to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/*/*.zip
+            artifacts/*/*.tar.gz

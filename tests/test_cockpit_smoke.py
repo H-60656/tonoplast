@@ -200,51 +200,79 @@ def test_currency_formatting_and_non_inr_workspace_honesty(tmp_path, monkeypatch
         reset_shared_clients()
 
 
-def test_public_demo_session_isolation_and_streamlit_entrypoint(tmp_path, monkeypatch) -> None:
-    """Public demo mode creates isolated in-memory clients per browser session."""
-    import importlib.util
-    import streamlit as st
-    import tempfile
+def test_desktop_workspace_persistence_and_launcher(tmp_path, monkeypatch) -> None:
+    """Verifies persistent desktop workspaces, frozen path helpers, and launcher args."""
+    from tonoplast.cli import build_parser
+    from tonoplast.desktop.launcher import build_desktop_parser, build_server_command, find_free_port
+    from tonoplast.desktop.workspaces import (
+        create_workspace,
+        get_active_workspace_slug,
+        list_workspaces,
+        resolve_workspace_paths,
+        sanitize_workspace_slug,
+        set_active_workspace_slug,
+    )
+    from tonoplast.engine.paths import resolve_asset_path
+
+    assert sanitize_workspace_slug("Chakan Plant #1") == "chakan-plant-1"
+    assert sanitize_workspace_slug("../escape") == "escape"
+    assert sanitize_workspace_slug("") == "default"
+
+    home = tmp_path / "tonoplast_home"
+    ws_default = resolve_workspace_paths(base_dir=home, create=True)
+    assert ws_default.slug == "default"
+    assert ws_default.raw_dir.is_dir()
+    assert ws_default.db_path.name == "tonoplast_db.duckdb"
+
+    ws_plant = create_workspace("Pune Stamping Unit", base_dir=home)
+    assert ws_plant.slug == "pune-stamping-unit"
+    assert ws_plant.display_name == "Pune Stamping Unit"
+    set_active_workspace_slug(ws_plant.slug, base_dir=home)
+    assert get_active_workspace_slug(base_dir=home) == "pune-stamping-unit"
+
+    listed = {ws.slug for ws in list_workspaces(base_dir=home)}
+    assert {"default", "pune-stamping-unit"}.issubset(listed)
+
+    logo = resolve_asset_path("logo.png")
+    assert logo.exists()
+
+    port = find_free_port("127.0.0.1")
+    assert 1024 <= port <= 65535
+
+    cmd = build_server_command(
+        data_dir=ws_plant.raw_dir,
+        db_path=ws_plant.db_path,
+        host="127.0.0.1",
+        api_port=8123,
+        ui_port=8523,
+        demo_mode=False,
+        enable_api=True,
+    )
+    assert cmd[:4] == [cmd[0], "-m", "tonoplast.cli", "serve"]
+    assert "--demo" not in cmd
+
+    cli_args = build_parser().parse_args(["desktop", "--workspace", "Pune", "--browser", "--no-api"])
+    assert cli_args.command == "desktop"
+    assert cli_args.workspace == "Pune"
+    assert cli_args.browser is True
+    assert cli_args.no_api is True
+
+    desktop_args = build_desktop_parser().parse_args(["--workspace", "Chakan", "--demo"])
+    assert desktop_args.workspace == "Chakan"
+    assert desktop_args.demo is True
+
+    # Ensure Desktop Mode sidebar renders safely on clean empty workspace
     from tonoplast.app.app import get_client, main
 
-    entrypoint_path = Path(__file__).resolve().parents[1] / "streamlit_app.py"
-    spec = importlib.util.spec_from_file_location("streamlit_app", entrypoint_path)
-    assert spec is not None and spec.loader is not None
-    streamlit_app = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(streamlit_app)
-
-    for env_key in ("TONOPLAST_DEMO_MODE", "TONOPLAST_DB_PATH", "TONOPLAST_PUBLIC_DEMO"):
-        monkeypatch.setenv(env_key, "")
-        monkeypatch.delenv(env_key, raising=False)
-    streamlit_app.configure_public_demo_env()
-
-    created_dirs: list[Path] = []
-
-    def fake_mkdtemp(prefix: str = "tonoplast_demo_") -> str:
-        sub = tmp_path / f"{prefix}{len(created_dirs)}"
-        sub.mkdir(parents=True, exist_ok=True)
-        created_dirs.append(sub)
-        return str(sub)
-
-    monkeypatch.setattr(tempfile, "mkdtemp", fake_mkdtemp)
+    monkeypatch.setenv("TONOPLAST_HOME", str(home))
+    monkeypatch.setenv("TONOPLAST_DESKTOP_MODE", "true")
+    monkeypatch.setenv("DATA_OUTPUT_DIR", str(ws_plant.raw_dir))
+    monkeypatch.setenv("TONOPLAST_DB_PATH", ":memory:")
+    monkeypatch.setenv("TONOPLAST_DEMO_MODE", "false")
     reset_shared_clients()
-    clients = []
     try:
-        state_one: dict = {}
-        with patch.object(st, "session_state", state_one):
-            c1 = get_client()
-            clients.append(c1)
-            assert c1.demo_mode is True
-            assert c1.db_path == ":memory:"
-            main()
-
-        state_two: dict = {}
-        with patch.object(st, "session_state", state_two):
-            c2 = get_client()
-            clients.append(c2)
-            assert c2 is not c1
-            assert c2.data_dir != c1.data_dir
+        client = get_client()
+        assert client.demo_mode is False
+        main()
     finally:
-        for client in clients:
-            client.close()
         reset_shared_clients()

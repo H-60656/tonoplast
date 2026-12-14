@@ -1,0 +1,231 @@
+---
+import '../styles/global.css';
+import { SITE } from '../config/site';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const {
+  title,
+  description = 'Local-first operational supply chain reconciliation engine. Catch duplicate vendor invoices, unit/price overbilling, phantom stock, and BOM shortages on your own spreadsheets via DuckDB SQL.',
+} = Astro.props;
+
+const base = import.meta.env.BASE_URL.endsWith('/')
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
+const pathname = Astro.url.pathname;
+const navLinkClass = (path: string) => {
+  const normalizedTarget = path === '/' ? base : `${base}${path.replace(/^\//, '')}`;
+  const isActive =
+    path === '/'
+      ? pathname === base || pathname === `${base}index.html`
+      : pathname.startsWith(normalizedTarget);
+  return isActive
+    ? 'text-canopy font-semibold bg-sage-soft/70 px-3 py-1.5 rounded-lg'
+    : 'text-moss hover:text-ink font-medium px-3 py-1.5 rounded-lg transition-colors';
+};
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/png" href={`${base}images/logo.png`} />
+  </head>
+  <body class="min-h-screen flex flex-col bg-ivory text-ink selection:bg-sage-soft selection:text-canopy">
+    <header class="sticky top-0 z-40 border-b border-border bg-ivory/90 backdrop-blur-md">
+      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="flex h-16 items-center justify-between gap-4">
+          <a href={base} class="flex items-center gap-2.5 group shrink-0">
+            <img
+              src={`${base}images/logo.png`}
+              alt="Tonoplast logo"
+              class="h-8 w-8 rounded-lg border border-border bg-surface p-0.5 shadow-xs"
+            />
+            <span class="text-lg font-bold tracking-tight text-canopy">Tonoplast</span>
+            <span class="hidden sm:inline-flex items-center rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] font-mono font-medium text-forest">
+              v{SITE.version}
+            </span>
+          </a>
+
+          <nav class="hidden md:flex items-center gap-1 text-sm" aria-label="Primary Navigation">
+            <a href={`${base}#capabilities`} class="text-moss hover:text-ink font-medium px-3 py-1.5 rounded-lg transition-colors">
+              Product
+            </a>
+            <a href={`${base}#benchmark`} class="text-moss hover:text-ink font-medium px-3 py-1.5 rounded-lg transition-colors">
+              Benchmarks
+            </a>
+            <a href={`${base}pricing/`} class={navLinkClass('/pricing')}>
+              Pricing
+            </a>
+            <a href={`${base}download/`} class={navLinkClass('/download')}>
+              Download
+            </a>
+            <a
+              href={SITE.links.docs}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-moss hover:text-ink font-medium px-3 py-1.5 rounded-lg transition-colors inline-flex items-center gap-1"
+            >
+              Docs
+              <span aria-hidden="true" class="text-xs opacity-70">&#8599;</span>
+            </a>
+          </nav>
+
+          <div class="hidden md:flex items-center gap-2.5">
+            <a
+              href={SITE.links.github}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:border-forest/40 hover:bg-surface-muted transition-colors"
+            >
+              GitHub
+            </a>
+            <a
+              href={`${base}download/`}
+              class="inline-flex items-center gap-1.5 rounded-lg bg-forest px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-canopy transition-colors"
+            >
+              Install Tonoplast
+            </a>
+          </div>
+
+          <button
+            id="mobile-nav-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="mobile-nav-menu"
+            class="md:hidden inline-flex items-center justify-center rounded-lg border border-border bg-surface p-2 text-ink hover:bg-surface-muted"
+            aria-label="Toggle navigation menu"
+          >
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+        </div>
+
+        <div id="mobile-nav-menu" class="hidden md:hidden pb-4 pt-2 border-t border-border-light space-y-1">
+          <a href={`${base}#capabilities`} class="block rounded-lg px-3 py-2 text-sm font-medium text-ink hover:bg-surface">
+            Product
+          </a>
+          <a href={`${base}#benchmark`} class="block rounded-lg px-3 py-2 text-sm font-medium text-ink hover:bg-surface">
+            Benchmarks
+          </a>
+          <a href={`${base}pricing/`} class="block rounded-lg px-3 py-2 text-sm font-medium text-ink hover:bg-surface">
+            Pricing
+          </a>
+          <a href={`${base}download/`} class="block rounded-lg px-3 py-2 text-sm font-medium text-ink hover:bg-surface">
+            Download &amp; Install
+          </a>
+          <a
+            href={SITE.links.docs}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="block rounded-lg px-3 py-2 text-sm font-medium text-ink hover:bg-surface"
+          >
+            Documentation &#8599;
+          </a>
+          <div class="pt-2 flex gap-2">
+            <a
+              href={SITE.links.github}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="flex-1 text-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-ink"
+            >
+              GitHub
+            </a>
+            <a
+              href={`${base}download/`}
+              class="flex-1 text-center rounded-lg bg-forest px-3 py-2 text-sm font-semibold text-white"
+            >
+              Install
+            </a>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1">
+      <slot />
+    </main>
+
+    <footer class="bg-canopy text-white border-t border-canopy-dark">
+      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+        <div class="grid grid-cols-1 gap-10 md:grid-cols-12">
+          <div class="md:col-span-5 space-y-4">
+            <div class="flex items-center gap-2.5">
+              <img src={`${base}images/logo_white.png`} alt="Tonoplast logo" class="h-8 w-8 rounded-lg" />
+              <span class="text-lg font-bold tracking-tight">Tonoplast</span>
+              <span class="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-mono text-sage-soft">
+                {SITE.license}
+              </span>
+            </div>
+            <p class="max-w-md text-sm leading-relaxed text-white/75">
+              Deterministic-edge operational supply chain reconciliation engine. Runs locally on embedded DuckDB SQL so procurement, AP, and planning teams recover cash and prevent shortages without surrendering data privacy.
+            </p>
+            <div class="flex flex-wrap gap-3 text-xs text-white/70">
+              <span class="rounded-md bg-white/10 px-2.5 py-1 font-mono">DuckDB SQL</span>
+              <span class="rounded-md bg-white/10 px-2.5 py-1 font-mono">SHA-256 Ledger</span>
+              <span class="rounded-md bg-white/10 px-2.5 py-1 font-mono">Offline-First</span>
+            </div>
+          </div>
+
+          <div class="md:col-span-2 space-y-3 text-sm">
+            <h3 class="font-semibold text-white">Product</h3>
+            <ul class="space-y-2 text-white/75">
+              <li><a href={`${base}download/`} class="hover:text-white transition-colors">Download &amp; Install</a></li>
+              <li><a href={`${base}pricing/`} class="hover:text-white transition-colors">Editions &amp; Pricing</a></li>
+              <li><a href={`${base}#benchmark`} class="hover:text-white transition-colors">Reference Benchmark</a></li>
+              <li><a href={`${base}#pilot-audit`} class="hover:text-white transition-colors">15-Min Pilot Audit</a></li>
+            </ul>
+          </div>
+
+          <div class="md:col-span-3 space-y-3 text-sm">
+            <h3 class="font-semibold text-white">Documentation</h3>
+            <ul class="space-y-2 text-white/75">
+              <li><a href={SITE.links.docs} target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">Docs Overview &#8599;</a></li>
+              <li><a href={SITE.links.caseStudy} target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">3-Way AP Case Study &#8599;</a></li>
+              <li><a href={SITE.links.runGuide} target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">Quickstart &amp; Operations &#8599;</a></li>
+              <li><a href={SITE.links.restApi} target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">REST API Reference &#8599;</a></li>
+              <li><a href={SITE.links.plugins} target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">Python SDK &amp; Plugins &#8599;</a></li>
+            </ul>
+          </div>
+
+          <div class="md:col-span-2 space-y-3 text-sm">
+            <h3 class="font-semibold text-white">Organization</h3>
+            <ul class="space-y-2 text-white/75">
+              <li><a href={SITE.links.github} target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">GitHub &#8599;</a></li>
+              <li><a href={SITE.links.pypi} target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">PyPI Package &#8599;</a></li>
+              <li><a href={SITE.links.ghcr} target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">Docker Registry &#8599;</a></li>
+              <li><a href={SITE.links.linkedin} target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">LinkedIn &#8599;</a></li>
+              <li><a href={SITE.links.security} target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">Security Policy &#8599;</a></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="mt-10 pt-6 border-t border-white/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-white/60">
+          <p>MIT License &bull; Tonoplast Community Open Core (v{SITE.version}). Benchmark metrics shown reflect verified synthetic plant data unless tagged otherwise.</p>
+          <a href={SITE.links.mitLicense} target="_blank" rel="noopener noreferrer" class="hover:text-white transition-colors">
+            View MIT License
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      const btn = document.getElementById('mobile-nav-btn');
+      const menu = document.getElementById('mobile-nav-menu');
+      btn?.addEventListener('click', () => {
+        const isOpen = menu?.classList.toggle('hidden') === false;
+        btn.setAttribute('aria-expanded', String(isOpen));
+      });
+    </script>
+  </body>
+</html>

@@ -743,7 +743,6 @@ def test_issue8_tab3_interactive_column_mapper_ui(tmp_path, monkeypatch) -> None
     monkeypatch.setenv("DATA_OUTPUT_DIR", str(tmp_path))
     monkeypatch.setenv("TONOPLAST_DB_PATH", ":memory:")
     monkeypatch.setenv("TONOPLAST_DEMO_MODE", "false")
-    monkeypatch.setenv("TONOPLAST_PUBLIC_DEMO", "false")
     reset_shared_clients()
     try:
         at = AppTest.from_file(str(app_file)).run(timeout=30)

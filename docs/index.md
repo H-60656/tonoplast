@@ -4,7 +4,7 @@
 
 Powered by embedded **DuckDB** columnar SQL, deterministic Python UOM/SKU/date harmonization UDFs, and a sequential local **SHA-256 override log**, Tonoplast reconciles CSV and Excel sheets on your local machine or server with zero external ETL servers.
 
-> **Live Interactive Demo (No Install):** Launch the hosted Cockpit at **[tonoplast.streamlit.app](https://tonoplast.streamlit.app/)** or inspect the **[3-Way AP & Shortage Case Study](case-studies/3-way-ap-and-shortage-recovery.md)**.
+> **Local-First Quickstart (Zero Cloud Upload):** Install from PyPI (`pip install "tonoplast[desktop]" && tonoplast desktop`) or inspect the **[3-Way AP & Shortage Case Study](case-studies/3-way-ap-and-shortage-recovery.md)**.
 
 ---
 

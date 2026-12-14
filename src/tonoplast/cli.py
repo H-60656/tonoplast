@@ -36,7 +36,7 @@ def _resolve_package_version() -> str:
     try:
         return pkg_version("tonoplast")
     except PackageNotFoundError:
-        return "0.2.1"
+        return "0.3.0"
 
 
 def _resolve_cockpit_app_path() -> str:
@@ -97,10 +97,19 @@ def serve_stack(
     try:
         print(f"[Tonoplast Boot] Starting Cockpit UI on http://{resolved_host}:{resolved_ui_port}")
         app_path = _resolve_cockpit_app_path()
+        os.environ["STREAMLIT_GLOBAL_DEVELOPMENT_MODE"] = "false"
+        os.environ.setdefault("STREAMLIT_BROWSER_GATHER_USAGE_STATS", "false")
+        if parse_bool_env(os.getenv("TONOPLAST_DESKTOP_MODE"), default=False):
+            os.environ.setdefault(
+                "STREAMLIT_SECRETS_FILES",
+                str(Path(resolved_dir).resolve().parent / "secrets.toml"),
+            )
         sys.argv = [
             "streamlit",
             "run",
             app_path,
+            "--global.developmentMode=false",
+            "--browser.gatherUsageStats=false",
             f"--server.port={resolved_ui_port}",
             f"--server.address={resolved_host}",
             "--server.headless=true",
@@ -382,6 +391,33 @@ def build_parser() -> argparse.ArgumentParser:
     )
     audit_p.add_argument("--json", action="store_true", help="Emit structured JSON summary.")
 
+    desktop_p = subparsers.add_parser(
+        "desktop",
+        help="Launch Tonoplast as a persistent local desktop app.",
+    )
+    desktop_p.add_argument(
+        "--workspace",
+        default=None,
+        help="Plant workspace name or slug in OS user data directory.",
+    )
+    desktop_p.add_argument(
+        "--demo",
+        action="store_true",
+        help="Seed synthetic sample data if the workspace is empty.",
+    )
+    desktop_p.add_argument(
+        "--browser",
+        action="store_true",
+        help="Open UI in your default browser instead of native webview window.",
+    )
+    desktop_p.add_argument(
+        "--no-api",
+        action="store_true",
+        help="Run UI without the local FastAPI server thread.",
+    )
+    desktop_p.add_argument("--api-port", type=int, default=None, help="Bind specific API port.")
+    desktop_p.add_argument("--ui-port", type=int, default=None, help="Bind specific UI port.")
+
     return parser
 
 
@@ -414,6 +450,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             db_path=args.db_path,
             demo_mode=args.demo,
             as_json=args.json,
+        )
+
+    if args.command == "desktop":
+        from tonoplast.desktop.launcher import launch_desktop
+
+        return launch_desktop(
+            workspace=args.workspace,
+            demo_mode=args.demo,
+            browser_only=args.browser,
+            enable_api=not args.no_api,
+            api_port=args.api_port,
+            ui_port=args.ui_port,
         )
 
     parser.print_help()

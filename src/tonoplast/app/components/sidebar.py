@@ -3,17 +3,41 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
 import streamlit as st
 
-from tonoplast.engine import TonoplastClient
+from tonoplast.desktop.workspaces import (
+    create_workspace,
+    get_active_workspace_slug,
+    list_workspaces,
+    set_active_workspace_slug,
+)
+from tonoplast.engine import TonoplastClient, reset_shared_clients
+from tonoplast.engine.domain_config import parse_bool_env
+from tonoplast.engine.paths import resolve_asset_path
+
+
+def _switch_desktop_workspace(ws_slug: str, display_name: str, raw_dir: Path, db_path: Path) -> None:
+    set_active_workspace_slug(ws_slug)
+    os.environ["DATA_OUTPUT_DIR"] = str(raw_dir)
+    os.environ["TONOPLAST_DB_PATH"] = str(db_path)
+    os.environ["TONOPLAST_FACILITY_NAME"] = display_name
+    os.environ["TONOPLAST_DEMO_MODE"] = "false"
+    reset_shared_clients()
+    st.session_state.pop("_tonoplast_client", None)
+    st.rerun()
 
 
 def render_sidebar(client: TonoplastClient, marts: dict, project_root: Path | None = None) -> None:
     """Renders a quiet, informative sidebar with workspace status, exports, and data controls."""
-    if project_root is None:
-        project_root = Path(__file__).resolve().parents[4]
-    logo_white = project_root / "assets" / "logo_white.png"
-    logo_path = logo_white if logo_white.exists() else (project_root / "assets" / "logo.png")
+    logo_white = (
+        project_root / "assets" / "logo_white.png"
+        if project_root is not None
+        else resolve_asset_path("logo_white.png")
+    )
+    if not logo_white.exists():
+        logo_white = resolve_asset_path("logo_white.png")
+    logo_path = logo_white if logo_white.exists() else resolve_asset_path("logo.png")
     if logo_path.exists():
         st.sidebar.image(str(logo_path), width=46)
 
@@ -108,6 +132,41 @@ def render_sidebar(client: TonoplastClient, marts: dict, project_root: Path | No
     if st.sidebar.button("Load Sample Plant Data", use_container_width=True):
         client.load_demo_dataset(extra_asns=480)
         st.rerun()
+
+    if parse_bool_env(os.getenv("TONOPLAST_DESKTOP_MODE"), default=False):
+        workspaces = list_workspaces()
+        active_slug = get_active_workspace_slug()
+        slug_map = {ws.slug: ws for ws in workspaces}
+        with st.sidebar.expander("Plant Workspaces", expanded=False):
+            selected_slug = st.selectbox(
+                "Active Workspace",
+                options=list(slug_map.keys()),
+                index=list(slug_map.keys()).index(active_slug) if active_slug in slug_map else 0,
+                format_func=lambda s: f"{slug_map[s].display_name} ({s})",
+                key="desktop_workspace_select",
+            )
+            if selected_slug != active_slug:
+                target_ws = slug_map[selected_slug]
+                _switch_desktop_workspace(
+                    target_ws.slug,
+                    target_ws.display_name,
+                    target_ws.raw_dir,
+                    target_ws.db_path,
+                )
+            new_ws_name = st.text_input(
+                "New Workspace Name",
+                placeholder="e.g. Chakan Plant 2",
+                key="desktop_new_workspace_name",
+            )
+            if st.button("Create & Open Workspace", use_container_width=True, key="desktop_create_ws_btn"):
+                if new_ws_name.strip():
+                    created = create_workspace(new_ws_name.strip())
+                    _switch_desktop_workspace(
+                        created.slug,
+                        created.display_name,
+                        created.raw_dir,
+                        created.db_path,
+                    )
 
     with st.sidebar.expander("Reconciliation Overview", expanded=False):
         st.markdown(
