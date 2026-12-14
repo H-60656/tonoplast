@@ -28,7 +28,7 @@ def find_free_port(host: str = "127.0.0.1") -> int:
         return int(sock.getsockname()[1])
 
 
-def wait_for_http_ready(url: str, *, timeout_s: float = 30.0, poll_interval_s: float = 0.35) -> bool:
+def wait_for_http_ready(url: str, *, timeout_s: float = 30.0, poll_interval_s: float = 0.25) -> bool:
     """Poll a local health endpoint directly (bypassing proxies) until HTTP 200 or timeout."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     deadline = time.monotonic() + timeout_s
@@ -49,11 +49,12 @@ def build_server_command(
     db_path: Path,
     host: str,
     api_port: int,
-    ui_port: int,
-    demo_mode: bool,
-    enable_api: bool,
+    ui_port: int | None = None,
+    demo_mode: bool = False,
+    enable_api: bool = True,
 ) -> list[str]:
-    """Construct the child server command cleanly for source Python or frozen binaries."""
+    """Construct the child FastAPI + SPA server command for source Python or frozen binaries."""
+    del ui_port, enable_api
     serve_args = [
         "serve",
         "--data-dir",
@@ -64,13 +65,9 @@ def build_server_command(
         host,
         "--api-port",
         str(api_port),
-        "--ui-port",
-        str(ui_port),
     ]
     if demo_mode:
         serve_args.append("--demo")
-    if not enable_api:
-        serve_args.append("--no-api")
 
     if getattr(sys, "frozen", False):
         return [sys.executable, "--desktop-server", *serve_args]
@@ -98,14 +95,13 @@ def launch_desktop(
     api_port: int | None = None,
     ui_port: int | None = None,
 ) -> int:
-    """Start local DuckDB + FastAPI + UI in persistent desktop storage and open window."""
+    """Start local DuckDB + unified FastAPI SPA in persistent desktop storage and open window."""
+    del enable_api
     ws = resolve_workspace_paths(workspace, create=True)
     set_active_workspace_slug(ws.slug)
 
-    resolved_api_port = api_port if api_port is not None else find_free_port(host)
-    resolved_ui_port = ui_port if ui_port is not None else find_free_port(host)
-    if resolved_ui_port == resolved_api_port:
-        resolved_ui_port = find_free_port(host)
+    requested_port = api_port if api_port is not None else ui_port
+    resolved_port = requested_port if requested_port is not None else find_free_port(host)
 
     env = os.environ.copy()
     env["TONOPLAST_DESKTOP_MODE"] = "true"
@@ -113,16 +109,13 @@ def launch_desktop(
     env["TONOPLAST_FACILITY_NAME"] = ws.display_name
     env["DATA_OUTPUT_DIR"] = str(ws.raw_dir)
     env["TONOPLAST_DB_PATH"] = str(ws.db_path)
-    env.setdefault("STREAMLIT_SECRETS_FILES", str(ws.root_dir / "secrets.toml"))
 
     cmd = build_server_command(
         data_dir=ws.raw_dir,
         db_path=ws.db_path,
         host=host,
-        api_port=resolved_api_port,
-        ui_port=resolved_ui_port,
+        api_port=resolved_port,
         demo_mode=demo_mode,
-        enable_api=enable_api,
     )
 
     popen_kwargs: dict[str, object] = {"env": env}
@@ -130,12 +123,12 @@ def launch_desktop(
         popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
     proc = subprocess.Popen(cmd, **popen_kwargs)  # noqa: S603
-    ui_url = f"http://{host}:{resolved_ui_port}"
-    health_url = f"{ui_url}/_stcore/health"
+    app_url = f"http://{host}:{resolved_port}"
+    health_url = f"{app_url}/health"
 
     try:
-        if not wait_for_http_ready(health_url, timeout_s=35.0):
-            print(f"[Tonoplast Desktop] Timed out waiting for local UI at {health_url}", file=sys.stderr)
+        if not wait_for_http_ready(health_url, timeout_s=30.0):
+            print(f"[Tonoplast Desktop] Timed out waiting for local server at {health_url}", file=sys.stderr)
             return 1
 
         use_webview = False
@@ -152,7 +145,7 @@ def launch_desktop(
         if use_webview and webview_mod is not None:
             webview_mod.create_window(
                 f"Tonoplast — {ws.display_name}",
-                ui_url,
+                app_url,
                 width=1380,
                 height=880,
                 min_size=(1024, 680),
@@ -160,8 +153,8 @@ def launch_desktop(
             webview_mod.start()
             return 0
 
-        print(f"[Tonoplast Desktop] Ready at {ui_url} (workspace='{ws.slug}', db='{ws.db_path}')")
-        webbrowser.open(ui_url)
+        print(f"[Tonoplast Desktop] Ready at {app_url} (workspace='{ws.slug}', db='{ws.db_path}')")
+        webbrowser.open(app_url)
         while proc.poll() is None:
             time.sleep(0.5)
         return int(proc.returncode or 0)
@@ -191,13 +184,9 @@ def build_desktop_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Open in default OS web browser instead of native webview window.",
     )
-    parser.add_argument(
-        "--no-api",
-        action="store_true",
-        help="Disable background REST API server on localhost.",
-    )
-    parser.add_argument("--api-port", type=int, default=None, help="Bind specific API port.")
-    parser.add_argument("--ui-port", type=int, default=None, help="Bind specific UI port.")
+    parser.add_argument("--no-api", action="store_true", help="Compatibility flag (no-op).")
+    parser.add_argument("--api-port", type=int, default=None, help="Bind specific server port.")
+    parser.add_argument("--ui-port", type=int, default=None, help="Alias for --api-port.")
     return parser
 
 

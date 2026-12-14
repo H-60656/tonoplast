@@ -32,3 +32,23 @@ def resolve_asset_path(*parts: str) -> Path:
         if candidate.exists():
             return candidate
     return candidates[-1]
+
+
+def resolve_web_dist_dir() -> Path | None:
+    """Locate the compiled SPA frontend directory (`web_dist`) if present."""
+    candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "tonoplast" / "web_dist")
+        candidates.append(Path(meipass) / "web_dist")
+
+    pkg_root = Path(__file__).resolve().parents[1]
+    candidates.append(pkg_root / "web_dist")
+
+    repo_root = Path(__file__).resolve().parents[3]
+    candidates.append(repo_root / "src" / "tonoplast" / "web_dist")
+
+    for candidate in candidates:
+        if (candidate / "index.html").is_file():
+            return candidate
+    return None

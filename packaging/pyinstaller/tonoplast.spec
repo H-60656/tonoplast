@@ -10,14 +10,13 @@ REPO_ROOT = SPEC_DIR.parents[1]
 
 datas = [
     (str(REPO_ROOT / "src" / "tonoplast" / "engine" / "*.sql"), "tonoplast/engine"),
-    (str(REPO_ROOT / "src" / "tonoplast" / "app"), "tonoplast/app"),
+    (str(REPO_ROOT / "src" / "tonoplast" / "web_dist"), "tonoplast/web_dist"),
     (str(REPO_ROOT / "assets" / "logo.png"), "assets"),
     (str(REPO_ROOT / "assets" / "logo_white.png"), "assets"),
 ]
 binaries = []
 hiddenimports = [
     "tonoplast.api.server",
-    "tonoplast.app.app",
     "tonoplast.cli",
     "tonoplast.desktop.launcher",
     "uvicorn.logging",
@@ -27,7 +26,7 @@ hiddenimports = [
     "uvicorn.lifespan.on",
 ]
 
-for pkg in ("streamlit", "plotly", "duckdb", "altair", "pyarrow", "openpyxl", "webview"):
+for pkg in ("duckdb", "openpyxl", "webview"):
     try:
         pkg_datas, pkg_bins, pkg_hidden = collect_all(pkg)
         datas.extend(pkg_datas)
@@ -46,7 +45,11 @@ if sys.platform == "win32" and logo_png.exists():
 
         ico_target = REPO_ROOT / "build" / "tonoplast.ico"
         ico_target.parent.mkdir(parents=True, exist_ok=True)
-        Image.open(logo_png).save(ico_target, format="ICO", sizes=[(256, 256), (128, 128), (64, 64), (32, 32), (16, 16)])
+        Image.open(logo_png).save(
+            ico_target,
+            format="ICO",
+            sizes=[(256, 256), (128, 128), (64, 64), (32, 32), (16, 16)],
+        )
         icon_file = str(ico_target)
     except Exception:
         icon_file = None
@@ -60,7 +63,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["pytest", "mkdocs", "twine"],
+    excludes=["pytest", "mkdocs", "twine", "streamlit", "plotly", "matplotlib", "pyarrow"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

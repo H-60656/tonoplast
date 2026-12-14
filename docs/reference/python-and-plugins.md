@@ -1,6 +1,6 @@
 # Python SDK & Open Core Plugins
 
-You can embed Tonoplast directly in Python scripts, data pipelines, or custom FastAPI services without launching the Streamlit UI.
+You can embed Tonoplast directly in Python scripts, data pipelines, or custom FastAPI services without launching the web UI server.
 
 ## 1. Ingestion & Harmonization Helpers
 

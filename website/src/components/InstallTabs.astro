@@ -6,15 +6,15 @@ const methods = [
     id: 'cli',
     label: `Python CLI (v${SITE.version})`,
     badge: 'Live on PyPI',
-    description: 'Runs locally via embedded DuckDB, FastAPI REST API (:8000), and the interactive Cockpit UI (:8501). Requires Python 3.11+.',
+    description: 'Runs locally via embedded DuckDB, FastAPI REST API, and the React Cockpit UI on one local port (:8000). Requires Python 3.11+.',
     commands: `pip install tonoplast==${SITE.version}\n\n# Start local empty workspace for your own spreadsheets\ntonoplast serve\n\n# Or reproduce benchmark metrics headlessly in JSON + 6-sheet Excel\ntonoplast audit --demo --json`,
   },
   {
     id: 'docker',
     label: 'Docker / GHCR',
     badge: 'Self-Host Ready',
-    description: 'Single container bundling FastAPI + Cockpit UI with persistent volume mounts and empty production boot defaults.',
-    commands: `docker pull ghcr.io/tonoplast-labs/tonoplast:latest\n\ndocker run --rm -p 8501:8501 -p 8000:8000 \\\n  -e TONOPLAST_DEMO_MODE=false \\\n  -v "$(pwd)/tonoplast-data:/app/data" \\\n  ghcr.io/tonoplast-labs/tonoplast:latest`,
+    description: 'Single container bundling FastAPI + React Cockpit UI with persistent volume mounts and empty production boot defaults.',
+    commands: `docker pull ghcr.io/tonoplast-labs/tonoplast:latest\n\ndocker run --rm -p 8000:8000 \\\n  -e TONOPLAST_DEMO_MODE=false \\\n  -v "$(pwd)/tonoplast-data:/app/data" \\\n  ghcr.io/tonoplast-labs/tonoplast:latest`,
   },
   {
     id: 'desktop',
