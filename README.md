@@ -25,8 +25,8 @@
   <p>
     <b>Try in 30 Seconds (Zero Cloud Upload):</b> <code>pip install "tonoplast[desktop]" &amp;&amp; tonoplast desktop --demo</code><br>
     <b>Standalone Desktop App (No Python Needed):</b>
-    <a href="https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-windows-x64.zip"><b>Download for Windows (.zip)</b></a> &nbsp;|&nbsp;
-    <a href="https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-macos.tar.gz"><b>Download for macOS (.tar.gz)</b></a>
+    <a href="https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-windows-x64-setup.exe"><b>Download Windows Installer (.exe)</b></a> &nbsp;|&nbsp;
+    <a href="https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-macos.dmg"><b>Download macOS (.dmg)</b></a>
   </p>
 </div>
 
@@ -95,10 +95,11 @@ One-click currency-neutral workbook export (`GET /api/v1/export/reconciliation`)
 
 ### Option A: Standalone Desktop App (No Python / Docker Needed)
 
-Download, extract, and launch the native offline desktop app (`Tonoplast.exe` on Windows, `Tonoplast` on macOS):
+Install and launch the native offline desktop app (includes SHA-256 verified in-app updates; no Windows admin rights required):
 
-- **Windows (x64)**: [`tonoplast-desktop-windows-x64.zip`](https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-windows-x64.zip)
-- **macOS**: [`tonoplast-desktop-macos.tar.gz`](https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-macos.tar.gz)
+- **Windows (x64 1-Click Installer)**: [`tonoplast-desktop-windows-x64-setup.exe`](https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-windows-x64-setup.exe) *(portable: [`.zip`](https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-windows-x64.zip))*
+- **macOS (Apple Disk Image)**: [`tonoplast-desktop-macos.dmg`](https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-macos.dmg) *(portable: [`.tar.gz`](https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-macos.tar.gz))*
+- **Checksums**: [`SHA256SUMS.txt`](https://github.com/tonoplast-labs/tonoplast/releases/latest/download/SHA256SUMS.txt)
 
 ### Option B: Local Python / CLI (Fastest for Contributors & Pilots)
 
