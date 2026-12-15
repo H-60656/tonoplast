@@ -34,7 +34,7 @@ def get_current_version() -> str:
     try:
         return pkg_version("tonoplast")
     except PackageNotFoundError:
-        return "0.3.6"
+        return "0.3.7"
 
 
 def parse_semver(value: str) -> Tuple[int, int, int]:
