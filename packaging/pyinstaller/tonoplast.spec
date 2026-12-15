@@ -33,7 +33,7 @@ hiddenimports = [
     "uvicorn.lifespan.on",
 ]
 
-for pkg in ("duckdb", "openpyxl", "webview", "clr_loader", "pythonnet"):
+for pkg in ("duckdb", "openpyxl", "webview", "clr_loader", "pythonnet", "certifi"):
     try:
         pkg_datas, pkg_bins, pkg_hidden = collect_all(pkg)
         datas.extend(pkg_datas)

@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import ssl
 import subprocess
 import sys
 from typing import Any, Dict, Tuple
@@ -82,12 +83,21 @@ def _is_allowed_url(url: str) -> bool:
     return parsed.scheme == "https" and host in ALLOWED_DOWNLOAD_HOSTS
 
 
+def _ssl_context() -> ssl.SSLContext:
+    try:
+        import certifi
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
 def _http_get_bytes(url: str, *, timeout_s: float = 15.0) -> bytes:
     req = urllib.request.Request(
         url,
         headers={"User-Agent": f"TonoplastDesktop/{get_current_version()}", "Accept": "application/vnd.github+json"},
     )
-    with urllib.request.urlopen(req, timeout=timeout_s) as resp:  # noqa: S310
+    with urllib.request.urlopen(req, context=_ssl_context(), timeout=timeout_s) as resp:  # noqa: S310
         return resp.read()
 
 
