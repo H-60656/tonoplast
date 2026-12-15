@@ -46,6 +46,28 @@ class RulePack(BaseModel):
             raise ValueError(f"Unsupported rule pack version {v}; supported: {sorted(SUPPORTED_RULE_PACK_VERSIONS)}")
         return v
 
+    @field_validator("name")
+    @classmethod
+    def _check_name(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Rule pack name must be non-empty")
+        return cleaned
+
+    @field_validator("uom_synonyms")
+    @classmethod
+    def _check_uom_synonyms(cls, v: Dict[str, str]) -> Dict[str, str]:
+        normalized: Dict[str, str] = {}
+        for raw, target in v.items():
+            norm_raw = raw.strip().upper()
+            norm_target = target.strip().upper()
+            if not norm_raw or not norm_target:
+                raise ValueError(f"UOM synonym entries must be non-empty ({raw!r}: {target!r})")
+            if norm_raw in normalized and normalized[norm_raw] != norm_target:
+                raise ValueError(f"Conflicting UOM synonym '{norm_raw}' in rule pack")
+            normalized[norm_raw] = norm_target
+        return normalized
+
     @model_validator(mode="after")
     def _check_targets(self) -> "RulePack":
         for table, cols in self.column_aliases.items():
@@ -69,7 +91,7 @@ def apply_rule_pack(pack: RulePack) -> None:
                 if norm and norm not in current:
                     current.append(norm)
     for raw, target in pack.uom_synonyms.items():
-        UOM_SYNONYM_MAP[str(raw).strip().upper()] = str(target).strip().upper()
+        UOM_SYNONYM_MAP.setdefault(str(raw).strip().upper(), str(target).strip().upper())
 
 
 def load_rule_pack(path: str | Path) -> RulePack:

@@ -58,6 +58,12 @@ def test_rule_pack_adds_aliases_and_uom_synonyms(tmp_path) -> None:
     aliases = TABLE_SCHEMAS["PURCHASE_ORDER_LINES"]["aliases"]["po_number"]
     assert aliases[0] == "po_number" and aliases.count("einkaufsbeleg") == 1
 
+    # Built-in UOM synonyms keep priority over pack overrides.
+    override_pack = tmp_path / "override.yml"
+    override_pack.write_text("version: 1\nname: override-test\nuom_synonyms:\n  KGS: EA\n")
+    load_rule_packs([override_pack])
+    assert UOM_SYNONYM_MAP["KGS"] == "KG"
+
 
 def test_env_rule_packs_and_validation_errors(tmp_path, monkeypatch) -> None:
     good = tmp_path / "good.yaml"
@@ -69,9 +75,13 @@ def test_env_rule_packs_and_validation_errors(tmp_path, monkeypatch) -> None:
 
     for bad in (
         "version: 2\nname: x\n",
+        "version: 1\nname: '   '\n",
         "name: x\ncolumn_aliases:\n  NOT_A_TABLE:\n    a: [b]\n",
         "name: x\ncolumn_aliases:\n  ITEM_MASTER:\n    not_a_column: [b]\n",
         "name: x\nunknown_key: 1\n",
+        "name: x\nuom_synonyms:\n  '': EA\n",
+        "name: x\nuom_synonyms:\n  STK: '   '\n",
+        "name: x\nuom_synonyms:\n  stk: EA\n  STK: PCS\n",
     ):
         f = tmp_path / "bad.yml"
         f.write_text(bad)
