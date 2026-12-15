@@ -115,9 +115,13 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "po_number": [
                 "po_number", "po_no", "po", "purchasing_document", "purchase_order",
                 "order_reference", "po_reference",
+                "document_number", "purchase_order_number",
             ],
             "line_number": ["line_number", "po_line", "line_no", "po_item", "item_no", "line_item"],
-            "supplier_id": ["supplier_id", "vendor_id", "vendor_name", "supplier", "vendor"],
+            "supplier_id": [
+                "supplier_id", "vendor_id", "vendor_name", "supplier", "vendor",
+                "vendor_account", "supplier_account",
+            ],
             "internal_part_num": [
                 "internal_part_num",
                 "part_num",
@@ -128,14 +132,23 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
                 "item_name",
                 "product",
                 "item_code",
+                "item",
+                "item_number",
             ],
-            "ordered_qty": ["ordered_qty", "order_qty", "qty", "open_quantity", "quantity_ordered", "product_qty"],
-            "ordered_uom": ["ordered_uom", "uom", "unit", "order_unit", "product_uom", "purchase_uom", "stock_uom"],
+            "ordered_qty": [
+                "ordered_qty", "order_qty", "qty", "open_quantity", "quantity_ordered", "product_qty",
+                "quantity", "ordered", "ordered_quantity",
+            ],
+            "ordered_uom": [
+                "ordered_uom", "uom", "unit", "order_unit", "product_uom", "purchase_uom", "stock_uom",
+                "units", "purchase_unit",
+            ],
             "unit_price": ["unit_price", "unit_price_inr", "price"],
             "order_date": ["order_date"],
             "promised_delivery_date": [
                 "promised_delivery_date", "promised_date", "due_date", "delivery_date",
                 "scheduled_date", "required_by",
+                "expected_receipt_date", "requested_receipt_date", "confirmed_delivery_date",
             ],
             "po_line_status": ["po_line_status", "status"],
         },
@@ -153,8 +166,16 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
         },
         "aliases": {
             "ledger_id": ["ledger_id"],
-            "facility_code": ["facility_code", "plant", "warehouse"],
-            "storage_bin_id": ["storage_bin_id", "bin_id", "bin", "storage_location", "location"],
+            "facility_code": ["facility_code", "plant", "warehouse", "site", "location_code"],
+            "storage_bin_id": [
+                "storage_bin_id",
+                "bin_id",
+                "bin",
+                "storage_location",
+                "location",
+                "bin_code",
+                "bin_number",
+            ],
             "internal_part_num": [
                 "internal_part_num",
                 "part_num",
@@ -165,10 +186,13 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
                 "item_name",
                 "product",
                 "item_code",
+                "item",
+                "item_number",
             ],
             "erp_system_on_hand_qty": [
                 "erp_system_on_hand_qty", "erp_on_hand", "book_qty",
                 "projected_qty", "available_quantity", "forecasted_quantity",
+                "available_physical", "total_available",
             ],
             "wms_physical_counted_qty": [
                 "wms_physical_counted_qty",
@@ -180,6 +204,9 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
                 "on_hand_quantity",
                 "actual_qty",
                 "balance_qty",
+                "on_hand",
+                "physical_inventory",
+                "qty_on_hand",
             ],
             "allocated_to_prod_qty": ["allocated_to_prod_qty", "allocated_qty", "reserved_qty"],
             "quality_hold_qty": ["quality_hold_qty", "hold_qty", "quarantine_qty", "in_quality_insp"],

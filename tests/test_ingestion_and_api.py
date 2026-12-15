@@ -1223,7 +1223,6 @@ def test_item_master_material_and_multiline_po_item_aliases(tmp_path) -> None:
     rep_po = validate_and_prepare_table(raw_po, "PURCHASE_ORDER_LINES")
     assert rep_po.is_valid is True
     assert list(rep_po.dataframe["line_number"]) == [10, 20]
-
     asn_csv = (
         b"Dispatch No,PO,Line Item,Item Code,Shipped Qty,UOM,ETA\n"
         b"ASN-7710-A,PO-DEMO-7710,10,MAT-DEMO-100,250,EA,2026-11-15\n"
@@ -1284,3 +1283,117 @@ def test_item_master_material_and_multiline_po_item_aliases(tmp_path) -> None:
             ("PO-DEMO-7710", 10, "MAT-DEMO-100", 250.0, "EA"),
             ("PO-DEMO-7710", 20, "MAT-DEMO-200", 100.0, "KG"),
         ]
+
+
+def test_netsuite_and_dynamics365_po_and_inventory_round_trip(tmp_path) -> None:
+    """Covers #16: anonymized NetSuite and Dynamics 365 PO and inventory CSV/XLSX exports round-trip cleanly."""
+    ns_po_csv = (
+        b"Document Number,Line Number,Vendor Account,Item Number,Ordered Quantity,Purchase Unit,Expected Receipt Date\n"
+        b"PO-NS-9012,1,VEND-004,PART-DEMO-22,120,EA,2026-11-05\n"
+    )
+    raw_ns_po = load_tabular_file(ns_po_csv, filename="netsuite_po.csv")
+    _, ns_po_rename = auto_map_columns(raw_ns_po, "PURCHASE_ORDER_LINES")
+    assert ns_po_rename == {
+        "Document Number": "po_number",
+        "Line Number": "line_number",
+        "Vendor Account": "supplier_id",
+        "Item Number": "internal_part_num",
+        "Ordered Quantity": "ordered_qty",
+        "Purchase Unit": "ordered_uom",
+        "Expected Receipt Date": "promised_delivery_date",
+    }
+    rep_ns_po = validate_and_prepare_table(raw_ns_po, "PURCHASE_ORDER_LINES")
+    assert rep_ns_po.is_valid is True
+    assert rep_ns_po.dataframe.iloc[0]["po_number"] == "PO-NS-9012"
+    assert int(rep_ns_po.dataframe.iloc[0]["line_number"]) == 1
+    assert rep_ns_po.dataframe.iloc[0]["supplier_id"] == "VEND-004"
+    assert rep_ns_po.dataframe.iloc[0]["internal_part_num"] == "PART-DEMO-22"
+    assert float(rep_ns_po.dataframe.iloc[0]["ordered_qty"]) == 120.0
+    assert rep_ns_po.dataframe.iloc[0]["ordered_uom"] == "EA"
+    assert rep_ns_po.dataframe.iloc[0]["promised_delivery_date"] == "2026-11-05"
+
+    d365_po_buf = BytesIO()
+    pd.DataFrame(
+        [
+            {
+                "Purchase Order Number": "PO-D365-4401",
+                "Supplier Account": "SUP-D365-10",
+                "Item": "D365-ITEM-09",
+                "Ordered": 300,
+                "Units": "BOX",
+                "Confirmed Delivery Date": "2026-11-18",
+            }
+        ]
+    ).to_excel(d365_po_buf, index=False, engine="openpyxl")
+    raw_d365_po = load_tabular_file(d365_po_buf.getvalue(), filename="d365_po.xlsx")
+    rep_d365_po = validate_and_prepare_table(raw_d365_po, "PURCHASE_ORDER_LINES")
+    assert rep_d365_po.is_valid is True
+    assert rep_d365_po.mapped_columns == {
+        "Purchase Order Number": "po_number",
+        "Supplier Account": "supplier_id",
+        "Item": "internal_part_num",
+        "Ordered": "ordered_qty",
+        "Units": "ordered_uom",
+        "Confirmed Delivery Date": "promised_delivery_date",
+    }
+
+    d365_inv_csv = (
+        b"Site,Bin Code,Item Number,Physical Inventory,Available Physical\n"
+        b"SITE-DAL-01,BIN-R04,PART-DEMO-22,450,410\n"
+    )
+    raw_d365_inv = load_tabular_file(d365_inv_csv, filename="d365_inventory.csv")
+    _, inv_rename = auto_map_columns(raw_d365_inv, "WAREHOUSE_INVENTORY_LEDGER")
+    assert inv_rename == {
+        "Site": "facility_code",
+        "Bin Code": "storage_bin_id",
+        "Item Number": "internal_part_num",
+        "Physical Inventory": "wms_physical_counted_qty",
+        "Available Physical": "erp_system_on_hand_qty",
+    }
+    rep_d365_inv = validate_and_prepare_table(raw_d365_inv, "WAREHOUSE_INVENTORY_LEDGER")
+    assert rep_d365_inv.is_valid is True
+    assert rep_d365_inv.dataframe.iloc[0]["facility_code"] == "SITE-DAL-01"
+    assert rep_d365_inv.dataframe.iloc[0]["storage_bin_id"] == "BIN-R04"
+    assert float(rep_d365_inv.dataframe.iloc[0]["wms_physical_counted_qty"]) == 450.0
+    assert float(rep_d365_inv.dataframe.iloc[0]["erp_system_on_hand_qty"]) == 410.0
+
+    ns_inv_df = pd.DataFrame(
+        [{"Location Code": "LOC-NS-2", "Bin Number": "B-12", "Item": "D365-ITEM-09", "Qty. on Hand": 85, "Total Available": 80}]
+    )
+    rep_ns_inv = validate_and_prepare_table(ns_inv_df, "WAREHOUSE_INVENTORY_LEDGER")
+    assert rep_ns_inv.is_valid is True
+    assert rep_ns_inv.mapped_columns == {
+        "Location Code": "facility_code",
+        "Bin Number": "storage_bin_id",
+        "Item": "internal_part_num",
+        "Qty. on Hand": "wms_physical_counted_qty",
+        "Total Available": "erp_system_on_hand_qty",
+    }
+
+    api = create_app(data_dir=str(tmp_path), db_path=":memory:", demo_mode=False, shared=False)
+    with TestClient(api) as client:
+        assert (
+            client.post(
+                "/api/v1/ingest/PURCHASE_ORDER_LINES",
+                files={"file": ("netsuite_po.csv", ns_po_csv, "text/csv")},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/v1/ingest/WAREHOUSE_INVENTORY_LEDGER",
+                files={"file": ("d365_inventory.csv", d365_inv_csv, "text/csv")},
+            ).status_code
+            == 200
+        )
+        assert client.get("/api/v1/summary").status_code == 200
+        po_rows = api.state.client.conn.execute(
+            "SELECT po_number, line_number, supplier_id, internal_part_num, ordered_qty, ordered_uom "
+            "FROM tonoplast.PURCHASE_ORDER_LINES"
+        ).fetchall()
+        assert po_rows == [("PO-NS-9012", 1, "VEND-004", "PART-DEMO-22", 120.0, "EA")]
+        inv_rows = api.state.client.conn.execute(
+            "SELECT facility_code, storage_bin_id, internal_part_num, wms_physical_counted_qty, erp_system_on_hand_qty "
+            "FROM tonoplast.WAREHOUSE_INVENTORY_LEDGER"
+        ).fetchall()
+        assert inv_rows == [("SITE-DAL-01", "BIN-R04", "PART-DEMO-22", 450.0, 410.0)]
