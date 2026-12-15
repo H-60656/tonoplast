@@ -3,32 +3,35 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import InstallTabs from '../components/InstallTabs.astro';
 import { SITE } from '../config/site';
 
+const releaseTagUrl = `${SITE.links.releases}/tag/v${SITE.version}`;
+
 const targets = [
   {
     name: `Desktop App (Windows / macOS · v${SITE.version})`,
-    status: '1-Click Installer · GitHub CDN',
+    status: `v${SITE.version} · 1-Click Installer · GitHub CDN`,
     statusClass: 'bg-sage-soft text-forest border-forest/25',
     summary:
       'Self-contained native desktop application wrapping Tonoplast + DuckDB + persistent Plant Workspaces + SHA-256 verified auto-updates, with zero Python or Docker required.',
-    ctaLabel: 'Download Windows Installer (.exe · 44 MB)',
+    ctaLabel: `Download Windows v${SITE.version} (.exe · ~44 MB)`,
     ctaHref: SITE.links.desktopWindows,
-    secondaryLabel: 'Download macOS (.dmg)',
+    secondaryLabel: `Download macOS v${SITE.version} (.dmg)`,
     secondaryHref: SITE.links.desktopMacos,
+    metaId: 'desktop-live-version',
   },
   {
     name: `Python CLI & Local Cockpit (v${SITE.version})`,
-    status: 'Available Now · PyPI',
+    status: `v${SITE.version} · Available Now · PyPI`,
     statusClass: 'bg-sage-soft text-forest border-forest/25',
     summary:
-      'Install the full reconciliation engine, REST API, headless audit CLI, and local 6-tab React Cockpit UI (:8000) in seconds on Windows, macOS, or Linux.',
-    ctaLabel: 'View on PyPI',
+      'Install the full reconciliation engine, REST API, headless audit CLI, and local DuckDB Workbench SPA (:8000) in seconds on Windows, macOS, or Linux.',
+    ctaLabel: `View v${SITE.version} on PyPI`,
     ctaHref: SITE.links.pypi,
     secondaryLabel: null,
     secondaryHref: null,
   },
   {
-    name: 'Self-Hosted Docker Image (GHCR)',
-    status: 'Available Now · Container',
+    name: `Self-Hosted Docker Image (v${SITE.version})`,
+    status: `v${SITE.version} · Available Now · GHCR`,
     statusClass: 'bg-sage-soft text-forest border-forest/25',
     summary:
       'Immutable Python 3.12 non-root image exposing both REST API and local web UI with persistent volume mounts for internal plant servers.',
@@ -46,8 +49,18 @@ const targets = [
 >
   <section class="border-b border-border grid-pattern py-14 lg:py-20">
     <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 space-y-6">
-      <div class="inline-flex items-center gap-2 rounded-full border border-forest/25 bg-surface px-3 py-1 text-xs font-mono text-forest">
-        Release v{SITE.version} &bull; MIT License &bull; Offline-First
+      <div class="inline-flex flex-wrap items-center gap-2 rounded-full border border-forest/25 bg-surface px-3 py-1 text-xs font-mono text-forest">
+        <span>Release v{SITE.version} &bull; MIT License &bull; Offline-First</span>
+        <span class="text-border">|</span>
+        <a
+          id="live-release-pill"
+          href={SITE.links.releases}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="underline-offset-2 hover:underline"
+        >
+          GitHub Releases: checking live tag...
+        </a>
       </div>
       <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-canopy">
         Download &amp; Install Tonoplast
@@ -72,6 +85,14 @@ const targets = [
               <p class="text-sm text-moss leading-relaxed">{item.summary}</p>
             </div>
             <div class="flex flex-col gap-2 pt-1">
+              {item.metaId && (
+                <div id={item.metaId} class="text-[11px] font-mono text-moss">
+                  Downloads latest GitHub Release (target: v{SITE.version}) &bull;{' '}
+                  <a href={releaseTagUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-forest">
+                    Release notes
+                  </a>
+                </div>
+              )}
               <a
                 href={item.ctaHref}
                 target="_blank"
@@ -94,6 +115,33 @@ const targets = [
           </div>
         ))}
       </div>
+
+      <script is:inline define:vars={{ targetVersion: SITE.version }}>
+        fetch('https://api.github.com/repos/tonoplast-labs/tonoplast/releases/latest', {
+          headers: { Accept: 'application/vnd.github+json' },
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((rel) => {
+            if (!rel || !rel.tag_name) return;
+            const liveTag = String(rel.tag_name);
+            const pill = document.getElementById('live-release-pill');
+            if (pill) {
+              pill.textContent =
+                liveTag === 'v' + targetVersion
+                  ? 'Live Download: ' + liveTag
+                  : 'Live CDN: ' + liveTag + ' (v' + targetVersion + ' building)';
+            }
+            const meta = document.getElementById('desktop-live-version');
+            if (meta) {
+              const suffix =
+                liveTag === 'v' + targetVersion
+                  ? 'Live installer ready: ' + liveTag
+                  : 'Currently serving ' + liveTag + ' (v' + targetVersion + ' building in CI)';
+              meta.textContent = suffix;
+            }
+          })
+          .catch(() => {});
+      </script>
 
       <!-- Copyable Commands -->
       <div class="space-y-4">
