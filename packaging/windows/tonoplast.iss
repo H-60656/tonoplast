@@ -23,7 +23,9 @@ OutputBaseFilename=tonoplast-desktop-windows-x64-setup
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+#ifexist "..\..\build\tonoplast.ico"
 SetupIconFile=..\..\build\tonoplast.ico
+#endif
 UninstallDisplayIcon={app}\Tonoplast.exe
 
 [Languages]
