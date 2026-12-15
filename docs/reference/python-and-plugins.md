@@ -121,3 +121,20 @@ load_rule_packs(["rules/"])
 ```
 
 Packs are validated with Pydantic. An unknown version, table, column or key raises an error instead of being skipped silently.
+
+## 5. PDF Tables (optional extra)
+
+Text-based supplier PDFs (POs, packing slips, dispatch challans) can be imported like CSV/XLSX once the extra is installed:
+
+```bash
+pip install "tonoplast[pdf]"
+```
+
+```python
+from tonoplast.ingestion import load_tabular_file, validate_and_prepare_table
+df = load_tabular_file("challan.pdf")      # first table row = header, cells copied verbatim as strings
+df.attrs["source_pages"]                    # 1-based PDF page for each row
+rep = validate_and_prepare_table(df, "ASN_LINES_RAW")
+```
+
+`POST /api/v1/ingest/{table_name}` and the Import tab accept `.pdf` uploads the same way. Extraction is purely deterministic (`pdfplumber`, MIT): no OCR, no LLM, no arithmetic. Scanned or image-only PDFs return a "No tables found" error. Without the extra, PDF uploads return a 400 error with the install hint.

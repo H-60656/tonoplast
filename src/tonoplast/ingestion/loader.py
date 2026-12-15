@@ -730,13 +730,73 @@ def _read_csv_with_fallback(source: str | Path | bytes | BinaryIO) -> pd.DataFra
         raise
 
 
+def _dedupe_pdf_headers(raw_header: List[str]) -> List[str]:
+    """Ensure unique, non-empty PDF table column names so multi-page pd.concat cannot fail."""
+    used: set[str] = set()
+    deduped: List[str] = []
+    for idx, col in enumerate(raw_header):
+        base = col or f"column_{idx + 1}"
+        candidate = base
+        suffix = 2
+        while candidate in used:
+            candidate = f"{base}_{suffix}"
+            suffix += 1
+        used.add(candidate)
+        deduped.append(candidate)
+    return deduped
+
+
+def _load_pdf_tables(source: str | Path | bytes | BinaryIO) -> pd.DataFrame:
+    """Extract ruled/aligned tables from a text PDF (optional ``tonoplast[pdf]`` extra).
+
+    Deterministic: cells are copied verbatim as strings, nothing is computed or inferred.
+    The first row of each table is its header; repeated header rows on later pages are dropped.
+    ``df.attrs["source_pages"]`` holds the 1-based PDF page each row came from.
+    """
+    try:
+        import pdfplumber
+    except ImportError as exc:
+        raise ValueError("PDF import needs the optional extra: pip install 'tonoplast[pdf]'") from exc
+
+    if isinstance(source, bytes):
+        source = BytesIO(source)
+    elif hasattr(source, "seek"):
+        source.seek(0)
+
+    frames: List[pd.DataFrame] = []
+    pages: List[int] = []
+    raw_header: List[str] | None = None
+    columns: List[str] = []
+    with pdfplumber.open(source) as pdf:
+        for page in pdf.pages:
+            for table in page.extract_tables():
+                rows = [[str(c or "").strip() for c in r] for r in table if any(str(c or "").strip() for c in r)]
+                if not rows:
+                    continue
+                if raw_header is None or len(rows[0]) != len(raw_header):
+                    raw_header, rows = rows[0], rows[1:]
+                    columns = _dedupe_pdf_headers(raw_header)
+                elif rows[0] == raw_header:
+                    rows = rows[1:]
+                if rows:
+                    frames.append(pd.DataFrame(rows, columns=columns, dtype=str))
+                    pages.extend([page.page_number] * len(rows))
+    if not frames:
+        raise ValueError("No tables found in PDF (scanned/image-only PDFs need OCR first).")
+    df = pd.concat(frames, ignore_index=True).replace("", pd.NA)
+    df.attrs["source_pages"] = pages
+    return df
+
+
 def load_tabular_file(
     source: str | Path | bytes | BinaryIO,
     filename: str | None = None,
     sheet_name: str | int = 0,
 ) -> pd.DataFrame:
-    """Loads a CSV or Excel (.xlsx/.xlsm) file into a Pandas DataFrame preserving string ERP IDs."""
+    """Loads a CSV, Excel (.xlsx/.xlsm), or text PDF table into a DataFrame preserving string ERP IDs."""
     name = filename or (str(source) if isinstance(source, (str, Path)) else "upload.csv")
+    if name.lower().endswith(".pdf"):
+        return _load_pdf_tables(source)
     if _is_excel_filename(name):
         if isinstance(source, bytes):
             return pd.read_excel(BytesIO(source), sheet_name=sheet_name, engine="openpyxl", dtype=str)

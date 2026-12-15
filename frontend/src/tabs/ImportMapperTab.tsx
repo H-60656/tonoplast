@@ -241,7 +241,7 @@ export function ImportMapperTab({ onRefresh }: ImportMapperTabProps) {
         <div className="pt-2 border-t border-border-light flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <input
             type="file"
-            accept=".csv,.xlsx,.xlsm,.xls"
+            accept=".csv,.xlsx,.xlsm,.xls,.pdf"
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (!f) return;
