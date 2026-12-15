@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tonoplast"
-version = "0.3.2"
+version = "0.3.3"
 description = "Open-source supply chain reconciliation, SKU/UOM harmonization, and BOM shortage-risk engine."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -56,7 +56,7 @@ tonoplast = "tonoplast.cli:main"
 tonoplast-desktop = "tonoplast.desktop.launcher:main"
 
 [project.urls]
-Homepage = "https://tonoplast-labs.github.io/tonoplast/"
+Homepage = "https://tonoplast-labs.github.io/"
 Documentation = "https://tonoplast-labs.github.io/tonoplast/"
 Repository = "https://github.com/tonoplast-labs/tonoplast"
 Issues = "https://github.com/tonoplast-labs/tonoplast/issues"

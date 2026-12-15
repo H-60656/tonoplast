@@ -193,7 +193,7 @@ def create_app(
             "Open-source inbound supplier reconciliation, SKU/UOM harmonization, "
             "True ATP inventory, and BOM shortage-risk API."
         ),
-        version="0.3.2",
+        version="0.3.3",
         docs_url="/docs",
         redoc_url="/redoc",
     )
