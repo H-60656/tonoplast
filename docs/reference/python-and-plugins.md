@@ -96,3 +96,28 @@ my_alerts = "my_tonoplast_plugin:register"
 ```
 
 Verify active plugins at runtime via `GET /health` (`discovered_plugins`, `connectors`) or `marts["telemetry"]["plugins"]`.
+
+## 4. YAML Rule Packs
+
+Add column-header aliases and UOM synonyms without editing Python. Packs only add to the built-in `TABLE_SCHEMAS` aliases and `UOM_SYNONYM_MAP`, and built-in aliases keep priority.
+
+```yaml
+# rules/acme-sap.yml
+version: 1
+name: acme-sap-profile
+column_aliases:
+  PURCHASE_ORDER_LINES:
+    po_number: ["Einkaufsbeleg"]
+    internal_part_num: ["Materialnummer"]
+uom_synonyms:
+  STK: EA
+```
+
+Point `TONOPLAST_RULE_PACKS` at pack files or directories (separated by `:`, or `;` on Windows) and they load at startup. You can also load them from Python:
+
+```python
+from tonoplast.ingestion import load_rule_packs
+load_rule_packs(["rules/"])
+```
+
+Packs are validated with Pydantic. An unknown version, table, column or key raises an error instead of being skipped silently.

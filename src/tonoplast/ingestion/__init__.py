@@ -22,6 +22,13 @@ from tonoplast.ingestion.loader import (
     suggest_column_mapping,
     validate_and_prepare_table,
 )
+from tonoplast.ingestion.rule_packs import (
+    RulePack,
+    apply_rule_pack,
+    load_env_rule_packs,
+    load_rule_pack,
+    load_rule_packs,
+)
 
 __all__ = [
     "STOCK_BUCKET_MODES",
@@ -30,6 +37,8 @@ __all__ = [
     "TEMPLATE_TABLE_ORDER",
     "UNMAPPED_COLUMN_LABEL",
     "IngestionReport",
+    "RulePack",
+    "apply_rule_pack",
     "auto_map_columns",
     "build_interactive_explicit_mapping",
     "build_mapping_profile",
@@ -39,9 +48,14 @@ __all__ = [
     "get_template_columns",
     "get_template_dataframe",
     "list_excel_sheets",
+    "load_env_rule_packs",
+    "load_rule_pack",
+    "load_rule_packs",
     "load_tabular_file",
     "normalize_stock_bucket_mode",
     "parse_mapping_profile",
     "suggest_column_mapping",
     "validate_and_prepare_table",
 ]
+
+load_env_rule_packs()
