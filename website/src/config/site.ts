@@ -8,6 +8,8 @@ export const SITE = {
     website: 'https://tonoplast-labs.github.io/',
     github: 'https://github.com/tonoplast-labs/tonoplast',
     releases: 'https://github.com/tonoplast-labs/tonoplast/releases',
+    desktopWindows: 'https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-windows-x64.zip',
+    desktopMacos: 'https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-macos.tar.gz',
     discussions: 'https://github.com/tonoplast-labs/tonoplast/discussions',
     issues: 'https://github.com/tonoplast-labs/tonoplast/issues',
     security: 'https://github.com/tonoplast-labs/tonoplast/blob/main/SECURITY.md',

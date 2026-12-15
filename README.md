@@ -23,7 +23,10 @@
     <a href="LICENSE"><b>MIT License</b></a>
   </p>
   <p>
-    <b>Try in 30 Seconds (Zero Cloud Upload):</b> <code>pip install "tonoplast[desktop]" &amp;&amp; tonoplast desktop --demo</code>
+    <b>Try in 30 Seconds (Zero Cloud Upload):</b> <code>pip install "tonoplast[desktop]" &amp;&amp; tonoplast desktop --demo</code><br>
+    <b>Standalone Desktop App (No Python Needed):</b>
+    <a href="https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-windows-x64.zip"><b>Download for Windows (.zip)</b></a> &nbsp;|&nbsp;
+    <a href="https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-macos.tar.gz"><b>Download for macOS (.tar.gz)</b></a>
   </p>
 </div>
 
@@ -90,7 +93,14 @@ One-click currency-neutral workbook export (`GET /api/v1/export/reconciliation`)
 
 ## Quickstart
 
-### Option A: Local Python / CLI (Fastest for Contributors & Pilots)
+### Option A: Standalone Desktop App (No Python / Docker Needed)
+
+Download, extract, and launch the native offline desktop app (`Tonoplast.exe` on Windows, `Tonoplast` on macOS):
+
+- **Windows (x64)**: [`tonoplast-desktop-windows-x64.zip`](https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-windows-x64.zip)
+- **macOS**: [`tonoplast-desktop-macos.tar.gz`](https://github.com/tonoplast-labs/tonoplast/releases/latest/download/tonoplast-desktop-macos.tar.gz)
+
+### Option B: Local Python / CLI (Fastest for Contributors & Pilots)
 
 ```bash
 git clone https://github.com/tonoplast-labs/tonoplast.git
@@ -114,7 +124,7 @@ tonoplast validate path/to/asn_lines_raw.csv --table ASN_LINES_RAW
 tonoplast audit --demo --out tonoplast_reconciliation_pack.xlsx
 ```
 
-### Option B: Docker Compose
+### Option C: Docker Compose
 
 ```bash
 docker compose up -d

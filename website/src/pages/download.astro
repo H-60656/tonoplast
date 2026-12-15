@@ -5,13 +5,15 @@ import { SITE } from '../config/site';
 
 const targets = [
   {
-    name: `Desktop App Bundle (Windows / macOS · v${SITE.version})`,
-    status: 'Release Bundle · GitHub',
+    name: `Desktop App (Windows / macOS · v${SITE.version})`,
+    status: 'Direct Download · GitHub CDN',
     statusClass: 'bg-sage-soft text-forest border-forest/25',
     summary:
-      'Self-contained native desktop application wrapping Tonoplast + DuckDB + persistent Plant Workspaces so non-technical finance and plant users do not need Python or Docker.',
-    ctaLabel: 'Download Release Archive',
-    ctaHref: SITE.links.releases,
+      'Self-contained native desktop application wrapping Tonoplast + DuckDB + persistent Plant Workspaces so finance and plant teams do not need Python or Docker.',
+    ctaLabel: 'Download for Windows (.zip · 70 MB)',
+    ctaHref: SITE.links.desktopWindows,
+    secondaryLabel: 'Download for macOS (.tar.gz)',
+    secondaryHref: SITE.links.desktopMacos,
   },
   {
     name: `Python CLI & Local Cockpit (v${SITE.version})`,
@@ -21,6 +23,8 @@ const targets = [
       'Install the full reconciliation engine, REST API, headless audit CLI, and local 6-tab React Cockpit UI (:8000) in seconds on Windows, macOS, or Linux.',
     ctaLabel: 'View on PyPI',
     ctaHref: SITE.links.pypi,
+    secondaryLabel: null,
+    secondaryHref: null,
   },
   {
     name: 'Self-Hosted Docker Image (GHCR)',
@@ -30,6 +34,8 @@ const targets = [
       'Immutable Python 3.12 non-root image exposing both REST API and local web UI with persistent volume mounts for internal plant servers.',
     ctaLabel: 'View Container Registry',
     ctaHref: SITE.links.ghcr,
+    secondaryLabel: null,
+    secondaryHref: null,
   },
 ];
 ---
@@ -65,14 +71,26 @@ const targets = [
               <h2 class="text-lg font-bold text-ink">{item.name}</h2>
               <p class="text-sm text-moss leading-relaxed">{item.summary}</p>
             </div>
-            <a
-              href={item.ctaHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="inline-flex items-center text-sm font-semibold text-forest hover:underline"
-            >
-              {item.ctaLabel} &#8599;
-            </a>
+            <div class="flex flex-col gap-2 pt-1">
+              <a
+                href={item.ctaHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center text-sm font-semibold text-forest hover:underline"
+              >
+                {item.ctaLabel} &#8599;
+              </a>
+              {item.secondaryHref && item.secondaryLabel && (
+                <a
+                  href={item.secondaryHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center text-xs font-semibold text-moss hover:text-forest hover:underline"
+                >
+                  {item.secondaryLabel} &#8599;
+                </a>
+              )}
+            </div>
           </div>
         ))}
       </div>

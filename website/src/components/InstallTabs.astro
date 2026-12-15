@@ -19,9 +19,9 @@ const methods = [
   {
     id: 'desktop',
     label: 'Desktop App (Win / Mac)',
-    badge: `v${SITE.version} Release`,
-    description: 'Launch Tonoplast in a native local desktop window with persistent plant workspaces via pip install "tonoplast[desktop]", or download the compiled desktop archive from GitHub Releases.',
-    commands: `# Run native desktop window via Python extra:\npip install "tonoplast[desktop]"\ntonoplast desktop\n\n# Compiled Windows (.zip) & macOS (.tar.gz) desktop archives:\n# ${SITE.links.releases}`,
+    badge: `v${SITE.version} Ready`,
+    description: 'Download the standalone Desktop App (no Python required — unzip and launch Tonoplast.exe on Windows or Tonoplast on macOS), or run via Python with pip install "tonoplast[desktop]".',
+    commands: `# Direct Desktop Downloads (hosted on GitHub Releases CDN):\n# Windows: ${SITE.links.desktopWindows}\n# macOS:   ${SITE.links.desktopMacos}\n\n# Or launch native desktop window via Python extra:\npip install "tonoplast[desktop]"\ntonoplast desktop`,
   },
   {
     id: 'source',
@@ -48,9 +48,7 @@ const methods = [
         }`}
       >
         <span>{method.label}</span>
-        <span class={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
-          method.id === 'desktop' ? 'bg-warning-soft text-warning' : 'bg-sage-soft text-forest'
-        }`}>
+        <span class="rounded px-1.5 py-0.5 text-[10px] font-mono bg-sage-soft text-forest">
           {method.badge}
         </span>
       </button>
@@ -62,14 +60,20 @@ const methods = [
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <p class="text-sm text-moss leading-relaxed max-w-2xl">{method.description}</p>
         {method.id === 'desktop' ? (
-          <a
-            href={SITE.links.releases}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="shrink-0 inline-flex items-center justify-center rounded-lg border border-border bg-ivory px-3.5 py-2 text-xs font-semibold text-ink hover:border-forest transition-colors"
-          >
-            Watch GitHub Releases &rarr;
-          </a>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <a
+              href={SITE.links.desktopWindows}
+              class="inline-flex items-center justify-center rounded-lg bg-forest px-3.5 py-2 text-xs font-semibold text-white hover:bg-canopy transition-colors"
+            >
+              Download Windows (.zip)
+            </a>
+            <a
+              href={SITE.links.desktopMacos}
+              class="inline-flex items-center justify-center rounded-lg border border-border bg-ivory px-3.5 py-2 text-xs font-semibold text-ink hover:border-forest transition-colors"
+            >
+              Download macOS (.tar.gz)
+            </a>
+          </div>
         ) : (
           <button
             type="button"
