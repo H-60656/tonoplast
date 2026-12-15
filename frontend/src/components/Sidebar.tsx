@@ -183,7 +183,7 @@ export function Sidebar({
         {config?.desktop_mode && (
           <div className="rounded-lg border border-white/15 bg-white/5 p-3 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[#A8BEB0]">App v{config.app_version || '0.3.4'}</span>
+              <span className="text-[#A8BEB0]">App v{config.app_version || '0.3.5'}</span>
               <button
                 type="button"
                 disabled={busy || updating}

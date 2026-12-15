@@ -36,7 +36,7 @@ def _resolve_package_version() -> str:
     try:
         return pkg_version("tonoplast")
     except PackageNotFoundError:
-        return "0.3.4"
+        return "0.3.5"
 
 
 def serve_stack(
