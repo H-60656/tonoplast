@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tonoplast"
-version = "0.3.3"
+version = "0.3.4"
 description = "Open-source supply chain reconciliation, SKU/UOM harmonization, and BOM shortage-risk engine."
 readme = "README.md"
 license = { file = "LICENSE" }

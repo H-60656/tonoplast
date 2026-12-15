@@ -22,6 +22,11 @@ from fastapi.staticfiles import StaticFiles
 import pandas as pd
 from pydantic import BaseModel, Field
 
+from tonoplast.desktop.updater import (
+    check_for_desktop_update,
+    download_and_launch_update,
+    get_current_version,
+)
 from tonoplast.desktop.workspaces import (
     create_workspace,
     get_active_workspace_slug,
@@ -300,9 +305,28 @@ def create_app(
             "db_path": c.db_path,
             "schema": c.sql_schema,
             "desktop_mode": desktop_mode,
+            "app_version": get_current_version(),
             "active_workspace_slug": get_active_workspace_slug() if desktop_mode else None,
             "workspaces": workspaces_list,
         }
+
+    @v1.get("/desktop/update-check", tags=["System"])
+    def desktop_update_check() -> Dict[str, Any]:
+        return check_for_desktop_update()
+
+    @v1.post("/desktop/update-apply", tags=["System"])
+    def desktop_update_apply(_: None = Depends(require_write_access)) -> Dict[str, Any]:
+        if not parse_bool_env(os.getenv("TONOPLAST_DESKTOP_MODE"), default=False):
+            raise HTTPException(
+                status_code=400,
+                detail="In-app desktop updates are only available in Tonoplast Desktop mode.",
+            )
+        try:
+            return download_and_launch_update()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     @v1.post("/workspace/switch", tags=["System"])
     def switch_workspace(

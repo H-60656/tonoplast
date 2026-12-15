@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Database, Download, FolderPlus, Layers, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
-import type { SummaryDto, WorkspaceConfigDto } from '../lib/api';
+import { ArrowUpCircle, Database, Download, FolderPlus, Layers, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { api, type DesktopUpdateCheckDto, type SummaryDto, type WorkspaceConfigDto } from '../lib/api';
 
 interface SidebarProps {
   config: WorkspaceConfigDto | null;
@@ -24,6 +24,9 @@ export function Sidebar({
 }: SidebarProps) {
   const [newWsName, setNewWsName] = useState('');
   const [wsOpen, setWsOpen] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<DesktopUpdateCheckDto | null>(null);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [updating, setUpdating] = useState(false);
 
   const counts = summary?.telemetry?.table_row_counts || {};
   const totalAsns = counts.ASN_LINES_RAW ?? 0;
@@ -174,6 +177,65 @@ export function Sidebar({
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {config?.desktop_mode && (
+          <div className="rounded-lg border border-white/15 bg-white/5 p-3 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#A8BEB0]">App v{config.app_version || '0.3.4'}</span>
+              <button
+                type="button"
+                disabled={busy || updating}
+                onClick={async () => {
+                  setUpdating(true);
+                  setUpdateMsg(null);
+                  try {
+                    const res = await api.checkDesktopUpdate();
+                    setUpdateInfo(res);
+                    if (res.status === 'offline') {
+                      setUpdateMsg('Offline — update check skipped.');
+                    } else if (!res.update_available) {
+                      setUpdateMsg(`Up to date (v${res.current_version}).`);
+                    }
+                  } catch (err) {
+                    setUpdateMsg(err instanceof Error ? err.message : 'Check failed.');
+                  } finally {
+                    setUpdating(false);
+                  }
+                }}
+                className="text-[11px] font-semibold text-sage-soft hover:text-white underline disabled:opacity-50"
+              >
+                {updating ? 'Checking...' : 'Check Updates'}
+              </button>
+            </div>
+            {updateInfo?.update_available && (
+              <button
+                type="button"
+                disabled={busy || updating}
+                onClick={async () => {
+                  setUpdating(true);
+                  setUpdateMsg(`Downloading & verifying v${updateInfo.latest_version}...`);
+                  try {
+                    const res = await api.applyDesktopUpdate();
+                    setUpdateMsg(
+                      res.status === 'launching'
+                        ? `Installing v${res.latest_version} (SHA-256 verified)...`
+                        : `Already up to date (v${res.current_version}).`,
+                    );
+                  } catch (err) {
+                    setUpdateMsg(err instanceof Error ? err.message : 'Update failed.');
+                  } finally {
+                    setUpdating(false);
+                  }
+                }}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-forest px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#387c5d] disabled:opacity-50"
+              >
+                <ArrowUpCircle className="h-3.5 w-3.5" />
+                Update to v{updateInfo.latest_version}
+              </button>
+            )}
+            {updateMsg && <p className="text-[11px] text-[#D1E0D7] leading-snug">{updateMsg}</p>}
           </div>
         )}
       </div>

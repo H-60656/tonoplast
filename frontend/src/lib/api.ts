@@ -17,8 +17,28 @@ export interface WorkspaceConfigDto {
   db_path: string;
   schema: string;
   desktop_mode: boolean;
+  app_version?: string;
   active_workspace_slug: string | null;
   workspaces: WorkspaceOption[];
+}
+
+export interface DesktopUpdateCheckDto {
+  status: 'ok' | 'offline';
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  asset_name?: string | null;
+  download_url?: string | null;
+  release_url?: string;
+  message?: string;
+}
+
+export interface DesktopUpdateApplyDto {
+  status: string;
+  current_version: string;
+  latest_version: string;
+  asset_name?: string;
+  sha256_verified: boolean;
 }
 
 export interface SummaryDto {
@@ -152,6 +172,8 @@ export const api = {
   resetOverrides: () => requestJson<{ status: string }>('/api/v1/overrides/reset', { method: 'POST' }),
   loadDemo: () => requestJson<{ status: string }>('/api/v1/workspace/load-demo', { method: 'POST' }),
   clearWorkspace: () => requestJson<{ status: string }>('/api/v1/workspace/clear', { method: 'POST' }),
+  checkDesktopUpdate: () => requestJson<DesktopUpdateCheckDto>('/api/v1/desktop/update-check'),
+  applyDesktopUpdate: () => requestJson<DesktopUpdateApplyDto>('/api/v1/desktop/update-apply', { method: 'POST' }),
   previewIngest: (tableName: string, formData: FormData) =>
     requestJson<PreviewIngestResponse>(`/api/v1/ingest/${encodeURIComponent(tableName)}/preview`, {
       method: 'POST',

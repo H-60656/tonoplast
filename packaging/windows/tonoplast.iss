@@ -2,7 +2,7 @@
 ; Invoked by CI: ISCC.exe /DMyAppVersion=0.3.3 packaging\windows\tonoplast.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.3.3"
+  #define MyAppVersion "0.3.4"
 #endif
 
 [Setup]
