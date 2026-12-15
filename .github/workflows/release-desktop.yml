@@ -54,7 +54,7 @@ jobs:
             if [ ! -f "$ISCC_PATH" ]; then
               choco install innosetup -y --no-progress
             fi
-            "$ISCC_PATH" "/DMyAppVersion=${APP_VERSION}" packaging/windows/tonoplast.iss
+            MSYS_NO_PATHCONV=1 "$ISCC_PATH" "/DMyAppVersion=${APP_VERSION}" packaging/windows/tonoplast.iss
           else
             ./dist/Tonoplast/tonoplast-cli --desktop-server audit --demo --input-dir dist/smoke_ws --json --out dist/smoke_pack.xlsx
             rm -rf dist/smoke_pack.xlsx dist/smoke_ws
