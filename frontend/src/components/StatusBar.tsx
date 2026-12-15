@@ -52,7 +52,7 @@ export function StatusBar({ config, summary, auditCount, chainValid }: StatusBar
           <span>SHA-256 ({auditCount})</span>
         </span>
         <span className="text-white/40">|</span>
-        <span className="text-white/80">v{config?.app_version || '0.3.5'}</span>
+        <span className="text-white/80">v{config?.app_version || '0.3.6'}</span>
       </div>
     </footer>
   );

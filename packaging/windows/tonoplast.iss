@@ -2,7 +2,7 @@
 ; Invoked by CI: ISCC.exe /DMyAppVersion=0.3.3 packaging\windows\tonoplast.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.3.5"
+  #define MyAppVersion "0.3.6"
 #endif
 
 [Setup]
@@ -17,6 +17,8 @@ DefaultDirName={localappdata}\Programs\Tonoplast
 DefaultGroupName=Tonoplast
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+CloseApplications=yes
+RestartApplications=no
 LicenseFile=..\..\LICENSE
 OutputDir=..\..\dist
 OutputBaseFilename=tonoplast-desktop-windows-x64-setup

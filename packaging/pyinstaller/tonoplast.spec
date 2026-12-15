@@ -12,7 +12,7 @@ REPO_ROOT = SPEC_DIR.parents[1]
 try:
     APP_VERSION = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 except Exception:
-    APP_VERSION = "0.3.5"
+    APP_VERSION = "0.3.6"
 
 datas = [
     (str(REPO_ROOT / "src" / "tonoplast" / "engine" / "*.sql"), "tonoplast/engine"),
