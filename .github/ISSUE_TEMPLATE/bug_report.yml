@@ -46,3 +46,10 @@ body:
     attributes:
       label: Relevant Logs or Traceback
       render: text
+  - type: checkboxes
+    id: contributor_interest
+    attributes:
+      label: Contribution Status
+      description: Contributors who raise a valid issue get top priority and will be assigned without question.
+      options:
+        - label: I would like to work on fixing this issue and submit a PR
