@@ -48,11 +48,15 @@ export function ImportMapperTab({ onRefresh }: ImportMapperTabProps) {
       setPreview(res);
       if (res.selected_sheet) setSelectedSheet(res.selected_sheet);
 
-      // Build canonical -> source mapping state from auto-suggested source -> canonical
+      // Build canonical -> source mapping state from auto-suggested mapping
+      const allCanon = new Set([...res.required_columns, ...res.optional_columns]);
       const canonToSrc: Record<string, string> = {};
-      for (const [srcCol, canonCol] of Object.entries(res.suggested_mapping)) {
-        if (canonCol && !(canonCol in canonToSrc)) {
-          canonToSrc[canonCol] = srcCol;
+      for (const [k, v] of Object.entries(res.suggested_mapping)) {
+        if (!v) continue;
+        if (allCanon.has(k) && !(k in canonToSrc)) {
+          canonToSrc[k] = v;
+        } else if (allCanon.has(v) && !(v in canonToSrc)) {
+          canonToSrc[v] = k;
         }
       }
       setMapping(canonToSrc);
