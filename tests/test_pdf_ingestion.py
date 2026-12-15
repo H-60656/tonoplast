@@ -30,7 +30,7 @@ def _grid_table_page(rows: list[list[str]], col_w: float = 130.0, row_h: float =
     return "\n".join(ops).encode()
 
 
-def _make_pdf(pages: list[list[list[str]]]) -> bytes:
+def _make_pdf(pages: list[list[list[str]]], col_w: float = 130.0) -> bytes:
     """Minimal valid PDF (one ruled table per page) built without extra dependencies."""
     n = len(pages)
     page_ids = [4 + 2 * i for i in range(n)]
@@ -40,7 +40,7 @@ def _make_pdf(pages: list[list[list[str]]]) -> bytes:
         3: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     }
     for pid, rows in zip(page_ids, pages):
-        stream = _grid_table_page(rows)
+        stream = _grid_table_page(rows, col_w=col_w)
         objs[pid] = (
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
             f"/Resources << /Font << /F1 3 0 R >> >> /Contents {pid + 1} 0 R >>"
@@ -83,6 +83,23 @@ def test_pdf_tables_extract_verbatim_with_page_citations() -> None:
     assert rep.is_valid is True
     assert rep.rows_loaded == 3
     assert rep.dataframe.iloc[0]["raw_supplier_sku"] == "0004521"
+
+
+def test_pdf_blank_and_duplicate_headers_across_pages() -> None:
+    hdr = ["PO Number", "", "Supplier SKU", "Qty", "UOM", ""]
+    pdf_bytes = _make_pdf(
+        [
+            [hdr, ["PO-1", "", "SKU-1", "10", "EA", ""]],
+            [hdr, ["PO-2", "", "SKU-2", "20", "EA", ""]],
+        ],
+        col_w=85.0,
+    )
+    df = load_tabular_file(pdf_bytes, filename="blank_cols.pdf")
+    assert list(df.columns) == ["PO Number", "column_2", "Supplier SKU", "Qty", "UOM", "column_6"]
+    assert df.attrs["source_pages"] == [1, 2]
+    rep = validate_and_prepare_table(df, "ASN_LINES_RAW")
+    assert rep.is_valid is True
+    assert rep.rows_loaded == 2
 
 
 def test_pdf_upload_via_api_and_missing_extra(tmp_path, monkeypatch) -> None:

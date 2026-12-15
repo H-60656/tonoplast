@@ -730,6 +730,22 @@ def _read_csv_with_fallback(source: str | Path | bytes | BinaryIO) -> pd.DataFra
         raise
 
 
+def _dedupe_pdf_headers(raw_header: List[str]) -> List[str]:
+    """Ensure unique, non-empty PDF table column names so multi-page pd.concat cannot fail."""
+    used: set[str] = set()
+    deduped: List[str] = []
+    for idx, col in enumerate(raw_header):
+        base = col or f"column_{idx + 1}"
+        candidate = base
+        suffix = 2
+        while candidate in used:
+            candidate = f"{base}_{suffix}"
+            suffix += 1
+        used.add(candidate)
+        deduped.append(candidate)
+    return deduped
+
+
 def _load_pdf_tables(source: str | Path | bytes | BinaryIO) -> pd.DataFrame:
     """Extract ruled/aligned tables from a text PDF (optional ``tonoplast[pdf]`` extra).
 
@@ -749,19 +765,21 @@ def _load_pdf_tables(source: str | Path | bytes | BinaryIO) -> pd.DataFrame:
 
     frames: List[pd.DataFrame] = []
     pages: List[int] = []
-    header: List[str] | None = None
+    raw_header: List[str] | None = None
+    columns: List[str] = []
     with pdfplumber.open(source) as pdf:
         for page in pdf.pages:
             for table in page.extract_tables():
                 rows = [[str(c or "").strip() for c in r] for r in table if any(str(c or "").strip() for c in r)]
                 if not rows:
                     continue
-                if header is None or len(rows[0]) != len(header):
-                    header, rows = rows[0], rows[1:]
-                elif rows[0] == header:
+                if raw_header is None or len(rows[0]) != len(raw_header):
+                    raw_header, rows = rows[0], rows[1:]
+                    columns = _dedupe_pdf_headers(raw_header)
+                elif rows[0] == raw_header:
                     rows = rows[1:]
                 if rows:
-                    frames.append(pd.DataFrame(rows, columns=header, dtype=str))
+                    frames.append(pd.DataFrame(rows, columns=columns, dtype=str))
                     pages.extend([page.page_number] * len(rows))
     if not frames:
         raise ValueError("No tables found in PDF (scanned/image-only PDFs need OCR first).")
