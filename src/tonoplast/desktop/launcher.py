@@ -15,9 +15,44 @@ import urllib.request
 import webbrowser
 
 from tonoplast.desktop.workspaces import (
+    get_desktop_home,
     resolve_workspace_paths,
     set_active_workspace_slug,
 )
+
+_NETFX_REMOTE_CONFIG = (
+    '<?xml version="1.0" encoding="utf-8"?>\n'
+    "<configuration>\n"
+    "  <runtime>\n"
+    '    <loadFromRemoteSources enabled="true"/>\n'
+    "  </runtime>\n"
+    "</configuration>\n"
+)
+
+
+def _write_netfx_remote_config(base_dir: Path | None = None) -> Path:
+    """Write a .NET Framework AppDomain config permitting local extracted DLLs."""
+    cfg_dir = get_desktop_home(base_dir)
+    cfg_path = cfg_dir / "netfx_remote.config"
+    if not cfg_path.exists() or cfg_path.read_text(encoding="utf-8") != _NETFX_REMOTE_CONFIG:
+        cfg_path.write_text(_NETFX_REMOTE_CONFIG, encoding="utf-8")
+    return cfg_path
+
+
+def _configure_win_netfx(base_dir: Path | None = None) -> None:
+    """Pre-load pythonnet with loadFromRemoteSources enabled for downloaded Windows bundles."""
+    if sys.platform != "win32":
+        return
+    try:
+        import clr_loader
+        import pythonnet
+
+        cfg_path = _write_netfx_remote_config(base_dir)
+        runtime = clr_loader.get_netfx(config_file=cfg_path)
+        pythonnet.load(runtime)
+    except Exception:
+        # Leave default runtime discovery / browser fallback to handle non-desktop envs.
+        return
 
 
 def find_free_port(host: str = "127.0.0.1") -> int:
@@ -134,6 +169,7 @@ def launch_desktop(
         use_webview = False
         webview_mod = None
         if not browser_only:
+            _configure_win_netfx()
             try:
                 import webview as _webview
 
@@ -143,15 +179,21 @@ def launch_desktop(
                 use_webview = False
 
         if use_webview and webview_mod is not None:
-            webview_mod.create_window(
-                f"Tonoplast — {ws.display_name}",
-                app_url,
-                width=1380,
-                height=880,
-                min_size=(1024, 680),
-            )
-            webview_mod.start()
-            return 0
+            try:
+                webview_mod.create_window(
+                    f"Tonoplast — {ws.display_name}",
+                    app_url,
+                    width=1380,
+                    height=880,
+                    min_size=(1024, 680),
+                )
+                webview_mod.start()
+                return 0
+            except Exception as exc:
+                print(
+                    f"[Tonoplast Desktop] Native window unavailable ({exc}); opening default browser at {app_url}",
+                    file=sys.stderr,
+                )
 
         print(f"[Tonoplast Desktop] Ready at {app_url} (workspace='{ws.slug}', db='{ws.db_path}')")
         webbrowser.open(app_url)

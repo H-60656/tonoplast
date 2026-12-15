@@ -151,3 +151,44 @@ def test_desktop_workspace_persistence_and_launcher(tmp_path) -> None:
     desktop_args = build_desktop_parser().parse_args(["--workspace", "Chakan", "--demo"])
     assert desktop_args.workspace == "Chakan"
     assert desktop_args.demo is True
+
+
+def test_desktop_netfx_config_and_browser_fallback(tmp_path, monkeypatch) -> None:
+    """Verifies MOTW .NET config generation and browser fallback if pywebview fails."""
+    import sys
+    import types
+    import webbrowser
+    from tonoplast.desktop import launcher
+
+    cfg_path = launcher._write_netfx_remote_config(tmp_path)
+    assert cfg_path.exists()
+    assert '<loadFromRemoteSources enabled="true"/>' in cfg_path.read_text(encoding="utf-8")
+
+    class _FakeProc:
+        def poll(self):
+            return 0
+
+        returncode = 0
+
+        def terminate(self):
+            pass
+
+        def wait(self, timeout=None):
+            return 0
+
+    fake_webview = types.ModuleType("webview")
+    fake_webview.create_window = lambda *a, **kw: None
+    fake_webview.start = lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("mock clr failure"))
+
+    opened_urls: list[str] = []
+    monkeypatch.setenv("TONOPLAST_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(launcher, "find_free_port", lambda host="127.0.0.1": 8999)
+    monkeypatch.setattr(launcher, "wait_for_http_ready", lambda *a, **kw: True)
+    monkeypatch.setattr(launcher, "_configure_win_netfx", lambda *a, **kw: None)
+    monkeypatch.setattr(launcher.subprocess, "Popen", lambda *a, **kw: _FakeProc())
+    monkeypatch.setattr(webbrowser, "open", lambda url: opened_urls.append(url) or True)
+    monkeypatch.setitem(sys.modules, "webview", fake_webview)
+
+    rc = launcher.launch_desktop(workspace="Test Plant", browser_only=False)
+    assert rc == 0
+    assert opened_urls == ["http://127.0.0.1:8999"]
