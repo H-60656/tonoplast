@@ -10,6 +10,7 @@ REPO_ROOT = SPEC_DIR.parents[1]
 
 datas = [
     (str(REPO_ROOT / "src" / "tonoplast" / "engine" / "*.sql"), "tonoplast/engine"),
+    (str(REPO_ROOT / "src" / "tonoplast" / "rules" / "*.yml"), "tonoplast/rules"),
     (str(REPO_ROOT / "src" / "tonoplast" / "web_dist"), "tonoplast/web_dist"),
     (str(REPO_ROOT / "assets" / "logo.png"), "assets"),
     (str(REPO_ROOT / "assets" / "logo_white.png"), "assets"),

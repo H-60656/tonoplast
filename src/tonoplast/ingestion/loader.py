@@ -39,40 +39,24 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "ingested_at": lambda _: datetime.now(),
         },
         "aliases": {
-            "asn_line_id": ["asn_line_id", "line_id", "dispatch_line_id"],
-            "asn_number": ["asn_number", "asn_no", "asn", "dispatch_no", "shipment_id", "waybill", "inbound_shipment_id"],
-            "supplier_id": ["supplier_id", "vendor_id", "vendor_code", "supplier_code"],
-            "po_number_ref": ["po_number_ref", "po_number", "po_no", "po", "purchase_order"],
-            "po_line_number_ref": ["po_line_number_ref", "po_line", "line_number", "line_no", "po_item", "item_no", "line_item"],
-            "raw_supplier_sku": [
+            col: []
+            for col in (
+                "asn_line_id",
+                "asn_number",
+                "supplier_id",
+                "po_number_ref",
+                "po_line_number_ref",
                 "raw_supplier_sku",
-                "supplier_sku",
-                "vendor_sku",
-                "part_number",
-                "sku",
-                "item_code",
-                "merchant_sku",
-                "msku",
-                "seller_sku",
-                "variant_sku",
-            ],
-            "raw_shipped_qty": [
                 "raw_shipped_qty",
-                "shipped_qty",
-                "qty",
-                "quantity",
-                "dispatch_qty",
-                "quantity_shipped",
-                "units_shipped",
-            ],
-            "raw_shipped_uom": ["raw_shipped_uom", "shipped_uom", "uom", "unit", "pack_unit"],
-            "raw_shipment_date": ["raw_shipment_date", "ship_date", "dispatch_date"],
-            "raw_eta_date": ["raw_eta_date", "eta_date", "eta", "expected_delivery", "delivery_date"],
-            "carrier_name": ["carrier_name", "carrier", "transporter", "logistics_partner"],
-            "vehicle_lorry_no": ["vehicle_lorry_no", "vehicle_no", "truck_no", "lorry_no"],
-            "source_format": ["source_format", "channel", "format"],
-            "legacy_etl_status": ["legacy_etl_status", "erp_status", "etl_status"],
-            "anomaly_type": ["anomaly_type", "defect_type", "reason"],
+                "raw_shipped_uom",
+                "raw_shipment_date",
+                "raw_eta_date",
+                "carrier_name",
+                "vehicle_lorry_no",
+                "source_format",
+                "legacy_etl_status",
+                "anomaly_type",
+            )
         },
     },
     "ITEM_MASTER": {
@@ -87,16 +71,19 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "criticality_class": "B",
         },
         "aliases": {
-            "internal_part_num": ["internal_part_num", "part_num", "part_no", "sku", "material_code", "material", "item_code", "stock_item"],
-            "part_description": ["part_description", "description", "part_name", "material_desc", "item_name"],
-            "part_category": ["part_category", "category", "commodity"],
-            "base_uom": ["base_uom", "uom", "base_unit", "unit"],
-            "standard_pack_size_ea": ["standard_pack_size_ea", "pack_size", "std_pack"],
-            "unit_weight_kg": ["unit_weight_kg", "weight_kg", "unit_weight"],
-            "standard_cost": ["standard_cost", "standard_cost_inr", "unit_cost", "cost"],
-            "safety_stock_qty": ["safety_stock_qty", "safety_stock"],
-            "planned_lead_time_days": ["planned_lead_time_days", "lead_time_days", "lead_time"],
-            "criticality_class": ["criticality_class", "abc_class", "criticality"],
+            col: []
+            for col in (
+                "internal_part_num",
+                "part_description",
+                "part_category",
+                "base_uom",
+                "standard_pack_size_ea",
+                "unit_weight_kg",
+                "standard_cost",
+                "safety_stock_qty",
+                "planned_lead_time_days",
+                "criticality_class",
+            )
         },
     },
     "BILL_OF_MATERIALS": {
@@ -108,13 +95,16 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "assembly_station_code": "STN-MAIN",
         },
         "aliases": {
-            "bom_id": ["bom_id", "id"],
-            "parent_part_num": ["parent_part_num", "parent_sku", "parent_part", "assembly_part"],
-            "component_part_num": ["component_part_num", "component_sku", "child_part", "component"],
-            "qty_per_assembly": ["qty_per_assembly", "qty_per", "bom_qty", "usage_qty"],
-            "scrap_allowance_pct": ["scrap_allowance_pct", "scrap_pct", "scrap"],
-            "bom_level": ["bom_level", "level"],
-            "assembly_station_code": ["assembly_station_code", "station", "work_center"],
+            col: []
+            for col in (
+                "bom_id",
+                "parent_part_num",
+                "component_part_num",
+                "qty_per_assembly",
+                "scrap_allowance_pct",
+                "bom_level",
+                "assembly_station_code",
+            )
         },
     },
     "PURCHASE_ORDER_LINES": {
@@ -130,46 +120,20 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "po_line_status": "OPEN",
         },
         "aliases": {
-            "po_line_id": ["po_line_id"],
-            "po_number": [
-                "po_number", "po_no", "po", "purchasing_document", "purchase_order",
-                "order_reference", "po_reference",
-                "document_number", "purchase_order_number",
-            ],
-            "line_number": ["line_number", "po_line", "line_no", "po_item", "item_no", "line_item"],
-            "supplier_id": [
-                "supplier_id", "vendor_id", "vendor_name", "supplier", "vendor",
-                "vendor_account", "supplier_account",
-            ],
-            "internal_part_num": [
+            col: []
+            for col in (
+                "po_line_id",
+                "po_number",
+                "line_number",
+                "supplier_id",
                 "internal_part_num",
-                "part_num",
-                "sku",
-                "material_code",
-                "material",
-                "stock_item",
-                "item_name",
-                "product",
-                "item_code",
-                "item",
-                "item_number",
-            ],
-            "ordered_qty": [
-                "ordered_qty", "order_qty", "qty", "open_quantity", "quantity_ordered", "product_qty",
-                "quantity", "ordered", "ordered_quantity",
-            ],
-            "ordered_uom": [
-                "ordered_uom", "uom", "unit", "order_unit", "product_uom", "purchase_uom", "stock_uom",
-                "units", "purchase_unit",
-            ],
-            "unit_price": ["unit_price", "unit_price_inr", "price"],
-            "order_date": ["order_date"],
-            "promised_delivery_date": [
-                "promised_delivery_date", "promised_date", "due_date", "delivery_date",
-                "scheduled_date", "required_by",
-                "expected_receipt_date", "requested_receipt_date", "confirmed_delivery_date",
-            ],
-            "po_line_status": ["po_line_status", "status"],
+                "ordered_qty",
+                "ordered_uom",
+                "unit_price",
+                "order_date",
+                "promised_delivery_date",
+                "po_line_status",
+            )
         },
     },
     "WAREHOUSE_INVENTORY_LEDGER": {
@@ -184,86 +148,17 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "last_cycle_count_ts": lambda _: datetime.now(),
         },
         "aliases": {
-            "ledger_id": ["ledger_id"],
-            "facility_code": [
+            col: []
+            for col in (
+                "ledger_id",
                 "facility_code",
-                "plant",
-                "warehouse",
-                "site",
-                "location_code",
-                "fulfillment_center",
-                "fulfillment_center_id",
-            ],
-            "storage_bin_id": [
                 "storage_bin_id",
-                "bin_id",
-                "bin",
-                "storage_location",
-                "location",
-                "bin_code",
-                "bin_number",
-            ],
-            "internal_part_num": [
                 "internal_part_num",
-                "part_num",
-                "sku",
-                "material_code",
-                "material",
-                "stock_item",
-                "item_name",
-                "product",
-                "item_code",
-                "item",
-                "item_number",
-                "variant_sku",
-                "merchant_sku",
-                "msku",
-                "seller_sku",
-            ],
-            "erp_system_on_hand_qty": [
                 "erp_system_on_hand_qty",
-                "erp_on_hand",
-                "book_qty",
-                "projected_qty",
-                "available_quantity",
-                "forecasted_quantity",
-                "available_physical",
-                "total_available",
-            ],
-            "wms_physical_counted_qty": [
                 "wms_physical_counted_qty",
-                "physical_qty",
-                "wms_qty",
-                "counted_qty",
-                "unrestricted",
-                "closing_balance",
-                "on_hand_quantity",
-                "actual_qty",
-                "balance_qty",
-                "on_hand",
-                "physical_inventory",
-                "qty_on_hand",
-                "available",
-                "fulfillable_quantity",
-                "afn_fulfillable_quantity",
-            ],
-            "allocated_to_prod_qty": [
                 "allocated_to_prod_qty",
-                "allocated_qty",
-                "reserved_qty",
-                "committed",
-                "reserved_quantity",
-                "afn_reserved_quantity",
-            ],
-            "quality_hold_qty": [
                 "quality_hold_qty",
-                "hold_qty",
-                "quarantine_qty",
-                "in_quality_insp",
-                "unavailable",
-                "unsellable_quantity",
-                "afn_unsellable_quantity",
-            ],
+            )
         },
     },
     "PRODUCTION_SCHEDULES": {
@@ -278,14 +173,17 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "schedule_status": "SCHEDULED_ACTIVE",
         },
         "aliases": {
-            "schedule_id": ["schedule_id"],
-            "assembly_line_id": ["assembly_line_id", "line_id", "line"],
-            "assembly_line_name": ["assembly_line_name", "line_name"],
-            "parent_part_num": ["parent_part_num", "parent_sku", "finished_sku", "product_sku"],
-            "planned_output_units": ["planned_output_units", "planned_units", "target_qty"],
-            "finished_unit_value": ["finished_unit_value", "finished_unit_value_inr", "unit_value", "sales_price"],
-            "downtime_burn_rate_hr": ["downtime_burn_rate_hr", "downtime_burn_rate_inr_hr", "burn_rate_hr", "downtime_cost_hr"],
-            "schedule_status": ["schedule_status", "status"],
+            col: []
+            for col in (
+                "schedule_id",
+                "assembly_line_id",
+                "assembly_line_name",
+                "parent_part_num",
+                "planned_output_units",
+                "finished_unit_value",
+                "downtime_burn_rate_hr",
+                "schedule_status",
+            )
         },
     },
     "SUPPLIER_MASTER": {
@@ -300,15 +198,18 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "avg_lead_time_drift_days": 2.0,
         },
         "aliases": {
-            "supplier_id": ["supplier_id", "vendor_id", "vendor_code"],
-            "supplier_name": ["supplier_name", "vendor_name", "name"],
-            "tier_level": ["tier_level", "tier"],
-            "industrial_cluster": ["industrial_cluster", "cluster", "region"],
-            "state_code": ["state_code", "state"],
-            "integration_channel": ["integration_channel", "channel"],
-            "default_date_format": ["default_date_format", "date_format"],
-            "historical_otd_rate": ["historical_otd_rate", "otd_rate"],
-            "avg_lead_time_drift_days": ["avg_lead_time_drift_days", "lead_time_drift"],
+            col: []
+            for col in (
+                "supplier_id",
+                "supplier_name",
+                "tier_level",
+                "industrial_cluster",
+                "state_code",
+                "integration_channel",
+                "default_date_format",
+                "historical_otd_rate",
+                "avg_lead_time_drift_days",
+            )
         },
     },
     "SUPPLIER_CATALOG_CROSS_REF": {
@@ -321,13 +222,16 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "effective_date": lambda _: datetime.now().strftime("%Y-%m-%d"),
         },
         "aliases": {
-            "cross_ref_id": ["cross_ref_id"],
-            "supplier_id": ["supplier_id", "vendor_id"],
-            "supplier_part_num": ["supplier_part_num", "vendor_sku", "raw_supplier_sku"],
-            "clean_supplier_part_num": ["clean_supplier_part_num"],
-            "internal_part_num": ["internal_part_num", "part_num", "sku"],
-            "mapping_confidence": ["mapping_confidence", "confidence"],
-            "is_active": ["is_active", "active"],
+            col: []
+            for col in (
+                "cross_ref_id",
+                "supplier_id",
+                "supplier_part_num",
+                "clean_supplier_part_num",
+                "internal_part_num",
+                "mapping_confidence",
+                "is_active",
+            )
         },
     },
     "SUPPLIER_INVOICES": {
@@ -346,20 +250,23 @@ TABLE_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "ingested_at": lambda _: datetime.now(),
         },
         "aliases": {
-            "invoice_line_id": ["invoice_line_id", "bill_line_id", "inv_line_id"],
-            "invoice_number": ["invoice_number", "invoice_no", "inv_no", "bill_no", "bill_number", "vendor_invoice_no", "document_no"],
-            "invoice_date": ["invoice_date", "bill_date", "inv_date", "posting_date"],
-            "supplier_id": ["supplier_id", "vendor_id", "vendor_code", "supplier_code"],
-            "po_number_ref": ["po_number_ref", "po_number", "po_no", "po", "purchasing_document"],
-            "po_line_number_ref": ["po_line_number_ref", "po_line", "line_number", "line_no"],
-            "grn_number_ref": ["grn_number_ref", "grn_no", "grn_number", "receipt_no", "asn_number", "asn_no"],
-            "raw_supplier_sku": ["raw_supplier_sku", "supplier_sku", "vendor_sku", "part_number", "sku", "material", "item_code"],
-            "billed_qty": ["billed_qty", "invoice_qty", "invoiced_qty", "qty", "quantity", "billed_quantity"],
-            "billed_uom": ["billed_uom", "uom", "unit", "invoice_uom"],
-            "billed_unit_price": ["billed_unit_price", "unit_price", "invoice_rate", "rate", "price"],
-            "billed_line_amount": ["billed_line_amount", "line_amount", "invoice_amount", "amount", "total_amount", "net_amount"],
-            "grn_received_qty": ["grn_received_qty", "grn_qty", "received_qty", "accepted_qty"],
-            "invoice_status": ["invoice_status", "status", "payment_status"],
+            col: []
+            for col in (
+                "invoice_line_id",
+                "invoice_number",
+                "invoice_date",
+                "supplier_id",
+                "po_number_ref",
+                "po_line_number_ref",
+                "grn_number_ref",
+                "raw_supplier_sku",
+                "billed_qty",
+                "billed_uom",
+                "billed_unit_price",
+                "billed_line_amount",
+                "grn_received_qty",
+                "invoice_status",
+            )
         },
     },
 }
@@ -1485,3 +1392,9 @@ def build_interactive_explicit_mapping(
             explicit_mapping[raw_name] = ""
 
     return explicit_mapping, dup_errors
+
+
+# Populate default Community column aliases from src/tonoplast/rules/*.yml after schema init.
+from tonoplast.ingestion.rule_packs import load_bundled_rule_packs as _load_bundled_rule_packs  # noqa: E402
+
+_load_bundled_rule_packs()

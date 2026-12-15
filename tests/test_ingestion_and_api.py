@@ -1489,3 +1489,14 @@ def test_shopify_and_amazon_fba_inventory_and_inbound_round_trip(tmp_path) -> No
             "FROM tonoplast.ASN_LINES_RAW"
         ).fetchall()
         assert asn_rows == [("FBA17XYZ001", "PO-FBA-101", "MSKU-FBA-701", 120.0)]
+
+
+def test_bundled_yaml_erp_profiles_preserve_alias_priority() -> None:
+    """Ensures bundled YAML packs populate every ERP profile with deterministic alias priority."""
+    from tonoplast.ingestion import TABLE_SCHEMAS
+
+    inv_bins = TABLE_SCHEMAS["WAREHOUSE_INVENTORY_LEDGER"]["aliases"]["storage_bin_id"]
+    assert inv_bins.index("storage_location") < inv_bins.index("location")
+
+    po_parts = TABLE_SCHEMAS["PURCHASE_ORDER_LINES"]["aliases"]["internal_part_num"]
+    assert po_parts.index("sku") < po_parts.index("material") < po_parts.index("item_name")

@@ -1,7 +1,8 @@
-"""Git-versioned YAML rule packs for column aliases and UOM synonyms.
+"""Git-versioned YAML rule packs for column aliases, UOM synonyms, and reason-code taxonomies.
 
-Built-in aliases stay in ``TABLE_SCHEMAS`` / ``UOM_SYNONYM_MAP``. Rule packs only add to them,
-so a plant can version its own ERP profiles without editing Python source::
+Default Community rule packs live in ``src/tonoplast/rules/`` and load automatically.
+Custom ERP or plant profiles can be layered on top via ``TONOPLAST_RULE_PACKS`` (files or
+directories, ``os.pathsep``-separated) or ``load_rule_packs(...)`` without editing Python source::
 
     version: 1
     name: acme-sap-profile
@@ -11,87 +12,39 @@ so a plant can version its own ERP profiles without editing Python source::
     uom_synonyms:
       STK: EA
 
-Packs listed in ``TONOPLAST_RULE_PACKS`` (files or directories, ``os.pathsep``-separated) load on import.
+Built-in aliases, UOM synonyms, and reason codes keep priority over custom additions.
 """
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Dict, List
+from typing import List
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 import yaml
 
-from tonoplast.engine.harmonizer import UOM_SYNONYM_MAP
-from tonoplast.ingestion.loader import TABLE_SCHEMAS, _normalize_header, get_all_canonical_columns
-
-SUPPORTED_RULE_PACK_VERSIONS = {1}
-
-
-class RulePack(BaseModel):
-    """Validated rule pack. Unknown keys, tables, or canonical columns are rejected."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    version: int = 1
-    name: str
-    column_aliases: Dict[str, Dict[str, List[str]]] = {}
-    uom_synonyms: Dict[str, str] = {}
-
-    @field_validator("version")
-    @classmethod
-    def _check_version(cls, v: int) -> int:
-        if v not in SUPPORTED_RULE_PACK_VERSIONS:
-            raise ValueError(f"Unsupported rule pack version {v}; supported: {sorted(SUPPORTED_RULE_PACK_VERSIONS)}")
-        return v
-
-    @field_validator("name")
-    @classmethod
-    def _check_name(cls, v: str) -> str:
-        cleaned = v.strip()
-        if not cleaned:
-            raise ValueError("Rule pack name must be non-empty")
-        return cleaned
-
-    @field_validator("uom_synonyms")
-    @classmethod
-    def _check_uom_synonyms(cls, v: Dict[str, str]) -> Dict[str, str]:
-        normalized: Dict[str, str] = {}
-        for raw, target in v.items():
-            norm_raw = raw.strip().upper()
-            norm_target = target.strip().upper()
-            if not norm_raw or not norm_target:
-                raise ValueError(f"UOM synonym entries must be non-empty ({raw!r}: {target!r})")
-            if norm_raw in normalized and normalized[norm_raw] != norm_target:
-                raise ValueError(f"Conflicting UOM synonym '{norm_raw}' in rule pack")
-            normalized[norm_raw] = norm_target
-        return normalized
-
-    @model_validator(mode="after")
-    def _check_targets(self) -> "RulePack":
-        for table, cols in self.column_aliases.items():
-            if table.upper() not in TABLE_SCHEMAS:
-                raise ValueError(f"Unknown table '{table}' in rule pack '{self.name}'")
-            canonical = set(get_all_canonical_columns(table))
-            for col in cols:
-                if col not in canonical:
-                    raise ValueError(f"Unknown column '{table}.{col}' in rule pack '{self.name}'")
-        return self
+from tonoplast.engine.harmonizer import REASON_CODE_TAXONOMY, UOM_SYNONYM_MAP
+from tonoplast.engine.paths import resolve_rules_dir
+from tonoplast.engine.rule_schema import SUPPORTED_RULE_PACK_VERSIONS, ReasonCodeSpec, RulePack
 
 
 def apply_rule_pack(pack: RulePack) -> None:
-    """Append pack aliases (normalized, de-duplicated, lowest priority) and UOM synonyms in place."""
-    for table, cols in pack.column_aliases.items():
-        aliases = TABLE_SCHEMAS[table.upper()]["aliases"]
-        for col, extra in cols.items():
-            current = aliases.setdefault(col, [col])
-            for al in extra:
-                norm = _normalize_header(al)
-                if norm and norm not in current:
-                    current.append(norm)
+    """Append pack column aliases (normalized, de-duplicated, lowest priority), UOM synonyms, and reason codes."""
+    if pack.column_aliases:
+        from tonoplast.ingestion.loader import TABLE_SCHEMAS, _normalize_header
+
+        for table, cols in pack.column_aliases.items():
+            aliases = TABLE_SCHEMAS[table.upper()]["aliases"]
+            for col, extra in cols.items():
+                current = aliases.setdefault(col, [col])
+                for al in extra:
+                    norm = _normalize_header(al)
+                    if norm and norm not in current:
+                        current.append(norm)
     for raw, target in pack.uom_synonyms.items():
         UOM_SYNONYM_MAP.setdefault(str(raw).strip().upper(), str(target).strip().upper())
+    for code, spec in pack.reason_codes.items():
+        REASON_CODE_TAXONOMY.setdefault(code, spec.model_dump())
 
 
 def load_rule_pack(path: str | Path) -> RulePack:
@@ -112,6 +65,12 @@ def load_rule_packs(paths: str | Path | List[str | Path]) -> List[RulePack]:
         files = sorted([*p.glob("*.yml"), *p.glob("*.yaml")]) if p.is_dir() else [p]
         packs.extend(load_rule_pack(f) for f in files)
     return packs
+
+
+def load_bundled_rule_packs() -> List[RulePack]:
+    """Load the Community default YAML rule packs shipped under ``src/tonoplast/rules/``."""
+    rules_dir = resolve_rules_dir()
+    return load_rule_packs([rules_dir]) if rules_dir.is_dir() else []
 
 
 def load_env_rule_packs() -> List[RulePack]:

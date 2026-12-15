@@ -84,7 +84,7 @@ where = ["src"]
 include = ["tonoplast*"]
 
 [tool.setuptools.package-data]
-"tonoplast" = ["engine/*.sql", "assets/*.png", "web_dist/*", "web_dist/assets/*", "web_dist/images/*"]
+"tonoplast" = ["engine/*.sql", "assets/*.png", "rules/*.yml", "web_dist/*", "web_dist/assets/*", "web_dist/images/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

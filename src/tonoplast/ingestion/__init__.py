@@ -23,8 +23,10 @@ from tonoplast.ingestion.loader import (
     validate_and_prepare_table,
 )
 from tonoplast.ingestion.rule_packs import (
+    ReasonCodeSpec,
     RulePack,
     apply_rule_pack,
+    load_bundled_rule_packs,
     load_env_rule_packs,
     load_rule_pack,
     load_rule_packs,
@@ -37,6 +39,7 @@ __all__ = [
     "TEMPLATE_TABLE_ORDER",
     "UNMAPPED_COLUMN_LABEL",
     "IngestionReport",
+    "ReasonCodeSpec",
     "RulePack",
     "apply_rule_pack",
     "auto_map_columns",
@@ -48,6 +51,7 @@ __all__ = [
     "get_template_columns",
     "get_template_dataframe",
     "list_excel_sheets",
+    "load_bundled_rule_packs",
     "load_env_rule_packs",
     "load_rule_pack",
     "load_rule_packs",

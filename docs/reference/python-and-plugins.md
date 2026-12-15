@@ -99,7 +99,7 @@ Verify active plugins at runtime via `GET /health` (`discovered_plugins`, `conne
 
 ## 4. YAML Rule Packs
 
-Add column-header aliases and UOM synonyms without editing Python. Packs only add to the built-in `TABLE_SCHEMAS` aliases and `UOM_SYNONYM_MAP`, and built-in aliases keep priority.
+Add column-header aliases, UOM synonyms, and mismatch reason-code taxonomies without editing Python. Community defaults ship in `src/tonoplast/rules/` (`00_core_tables.yml`, `01_sap_mb52_me2n.yml`, `02_tallyprime_zoho.yml`, `03_erp_marketplaces.yml`, `10_uom_synonyms.yml`, `20_reason_codes.yml`) and load automatically at startup. Custom packs only add to built-in `TABLE_SCHEMAS` aliases, `UOM_SYNONYM_MAP`, and `REASON_CODE_TAXONOMY`, and built-in rules keep priority.
 
 ```yaml
 # rules/acme-sap.yml
@@ -111,6 +111,12 @@ column_aliases:
     internal_part_num: ["Materialnummer"]
 uom_synonyms:
   STK: EA
+reason_codes:
+  CUSTOM_QC_HOLD:
+    category: triage
+    severity: warning
+    description: Incoming batch held pending dimensional inspection.
+    action_hint: Route to metrology lab before release.
 ```
 
 Point `TONOPLAST_RULE_PACKS` at pack files or directories (separated by `:`, or `;` on Windows) and they load at startup. You can also load them from Python:
@@ -120,7 +126,7 @@ from tonoplast.ingestion import load_rule_packs
 load_rule_packs(["rules/"])
 ```
 
-Packs are validated with Pydantic. An unknown version, table, column or key raises an error instead of being skipped silently.
+Packs are validated with Pydantic. An unknown version, table, column, severity, or key raises an error instead of being skipped silently.
 
 ## 5. PDF Tables (optional extra)
 
