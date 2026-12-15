@@ -3,10 +3,16 @@
 
 from pathlib import Path
 import sys
+import tomllib
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 SPEC_DIR = Path(SPECPATH).resolve()
 REPO_ROOT = SPEC_DIR.parents[1]
+
+try:
+    APP_VERSION = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+except Exception:
+    APP_VERSION = "0.3.3"
 
 datas = [
     (str(REPO_ROOT / "src" / "tonoplast" / "engine" / "*.sql"), "tonoplast/engine"),
@@ -52,6 +58,16 @@ if sys.platform == "win32" and logo_png.exists():
             sizes=[(256, 256), (128, 128), (64, 64), (32, 32), (16, 16)],
         )
         icon_file = str(ico_target)
+    except Exception:
+        icon_file = None
+elif sys.platform == "darwin" and logo_png.exists():
+    try:
+        from PIL import Image
+
+        icns_target = REPO_ROOT / "build" / "tonoplast.icns"
+        icns_target.parent.mkdir(parents=True, exist_ok=True)
+        Image.open(logo_png).save(icns_target, format="ICNS")
+        icon_file = str(icns_target)
     except Exception:
         icon_file = None
 
@@ -107,3 +123,15 @@ coll = COLLECT(
     upx_exclude=[],
     name="Tonoplast",
 )
+
+if sys.platform == "darwin":
+    app = BUNDLE(
+        coll,
+        name="Tonoplast.app",
+        icon=icon_file,
+        bundle_identifier="io.tonoplast.desktop",
+        info_plist={
+            "CFBundleShortVersionString": APP_VERSION,
+            "NSHighResolutionCapable": True,
+        },
+    )
