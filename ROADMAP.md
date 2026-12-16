@@ -6,11 +6,11 @@ Our guiding architectural principle is **deterministic-edge reconciliation** (*n
 
 ---
 
-## Released — `v0.3.3` (Current Release)
+## Released — `v0.3.7` (Current Release)
 
-Built across `v0.1.0` through [`v0.3.3`](https://github.com/tonoplast-labs/tonoplast/releases/tag/v0.3.3), the Community core engine already ships:
+Built across `v0.1.0` through [`v0.3.7`](https://github.com/tonoplast-labs/tonoplast/releases/tag/v0.3.7), the Community core engine already ships:
 
-- **Unified FastAPI + React Cockpit SPA (`v0.3.2`)**: Replaced Streamlit with a compiled React + TypeScript + Tailwind Cockpit (`frontend/` -> `src/tonoplast/web_dist/`) served alongside Swagger/OpenAPI docs on `:8000` with 6 interactive tabs (`Reconciliation Queue`, `Inventory & BOM`, `Import & Templates`, `What-If Planner`, `Audit & SQL`, `3-Way AP Audit`).
+- **Unified FastAPI + React Cockpit Workbench (`v0.3.2`–`v0.3.7`)**: Compiled React + TypeScript + Tailwind Cockpit (`frontend/` → `src/tonoplast/web_dist/`) served alongside Swagger/OpenAPI docs on `:8000` with 6 Activity Rail workbenches (`Dispatch Exception Queue`, `3-Way AP Cash Defense`, `Inventory & BOM Tree`, `What-If Disruption Planner`, `Import & Column Mapper`, `DuckDB SQL & Audit Ledger`), DuckDB Schema Explorer (`Ctrl+B`), Command Palette (`Ctrl+K`), and an integrated desktop titlebar.
 - **Git-Versioned YAML Rule Packs (`v0.3.3`)**: Externalized table column aliases, UOM synonyms, and reason-code taxonomies into [`src/tonoplast/rules/*.yml`](src/tonoplast/rules/) with `TONOPLAST_RULE_PACKS` layering (`00_core_tables.yml`, `01_sap_mb52_me2n.yml`, `02_tallyprime_zoho.yml`, `03_erp_marketplaces.yml`, `10_uom_synonyms.yml`, `20_reason_codes.yml`), covering SAP, TallyPrime, Zoho, Odoo/ERPNext, NetSuite, Dynamics 365, Shopify, and Amazon FBA headers.
 - **Optional PDF Table Ingestion (`v0.3.3` · `pip install "tonoplast[pdf]"`)**: Bounded, local-first PDF table extraction via `pdfplumber` with verbatim cell values and page citations (zero LLM arithmetic).
 - **3-Way AP Reconciliation & Case Study (`v0.2.1`)**: `SUPPLIER_INVOICES` ingestion and `vw_ap_three_way_reconciliation` matching `PO ↔ ASN/GRN ↔ Supplier Invoice` to flag `DUPLICATE_INVOICE`, `RATE_ABOVE_PO`, `INVOICE_EXCEEDS_GRN`, and `SHORT_DELIVERY_VARIANCE`, plus the reproducible [3-Way AP & Shortage Recovery Case Study](docs/case-studies/3-way-ap-and-shortage-recovery.md).

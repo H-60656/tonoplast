@@ -68,12 +68,12 @@ Tonoplast ships as a single local application (**FastAPI REST API + React Cockpi
 
 | Stage | What Happens | Where in UI / API / Code |
 | :--- | :--- | :--- |
-| **1. Ingest & Auto-Map** | Upload `.csv`, `.xlsx`, or PDF tables (`tonoplast[pdf]`). Column headers are auto-mapped via YAML rule packs (`SAP`, `Tally`, `Zoho`, `Odoo`, `NetSuite`, `Dynamics 365`, `Shopify`, `Amazon FBA`). Missing optional fields raise transparent warnings instead of crashing. | **Tab 3 (`3. Import & Templates`)**, `POST /api/v1/ingest/{table_name}`, `tonoplast validate`, [`src/tonoplast/ingestion/`](src/tonoplast/ingestion/) |
+| **1. Ingest & Auto-Map** | Upload `.csv`, `.xlsx`, or PDF tables (`tonoplast[pdf]`). Column headers are auto-mapped via YAML rule packs (`SAP`, `Tally`, `Zoho`, `Odoo`, `NetSuite`, `Dynamics 365`, `Shopify`, `Amazon FBA`). Missing optional fields raise transparent warnings instead of crashing. | **Import & Column Mapper**, `POST /api/v1/ingest/{table_name}`, `tonoplast validate`, [`src/tonoplast/ingestion/`](src/tonoplast/ingestion/) |
 | **2. Harmonize SKU, UOM & Dates** | Normalizes pack/weight/hardware UOMs (`BOX_100`, `PK_50`, `CRATE_40`, `DZN`, `GROSS`, `MT` ↔ `KG` ↔ `EA`), resolves vendor SKUs via `SUPPLIER_CATALOG_CROSS_REF` or guarded Jaro-Winkler (`>= 0.85` with revision & transposition checks), and parses mixed date formats. | [`src/tonoplast/engine/harmonizer.py`](src/tonoplast/engine/harmonizer.py), [`src/tonoplast/rules/`](src/tonoplast/rules/) |
-| **3. Triage & Approve Exceptions** | Flags `UNMATCHED_PO`, `SHORT_AGAINST_PO`, `INVALID_OR_MISSING_ETA`, `SKU_REVIEW_REQUIRED`, `CRITICAL_SHORT_SHIPMENT_EXPOSED`, and `DUPLICATE_PAYLOAD_SUPPRESSED`. Planners approve or roll back fixes into a local SHA-256 hash-chained ledger. | **Tab 1 (`1. Reconciliation Queue`)**, `vw_triage_dispatch_queue`, `AUDIT_LOG_LEDGER` |
-| **4. True ATP & BOM Risk** | Computes physical **True ATP** (`max(0, Q_wms - Q_allocated - Q_hold)`) to expose phantom stock, then runs `WITH RECURSIVE` multi-level BOM explosions against `PRODUCTION_SCHEDULES` to quantify line coverage hours and stoppage exposure. | **Tab 2 (`2. Inventory & BOM`)**, `vw_inventory_true_atp`, `vw_bom_line_starvation_risk` |
-| **5. What-If Simulation** | Models transit delays, QA quarantine spikes, and demand surges with an additive exposure attribution waterfall. | **Tab 4 (`4. What-If Planner`)**, `SIMULATION_PARAMETERS` |
-| **6. 3-Way AP Audit & Export** | Matches `PO ↔ ASN/GRN ↔ Supplier Invoice` to catch `DUPLICATE_INVOICE`, `RATE_ABOVE_PO`, `INVOICE_EXCEEDS_GRN`, and `SHORT_DELIVERY_VARIANCE` before payment release, and exports a currency-neutral 6-sheet `.xlsx` audit pack. | **Tab 6 (`6. 3-Way AP Audit`)**, **Tab 5 (`5. Audit & SQL`)**, `GET /api/v1/export/reconciliation`, `tonoplast audit` |
+| **3. Triage & Approve Exceptions** | Flags `UNMATCHED_PO`, `SHORT_AGAINST_PO`, `INVALID_OR_MISSING_ETA`, `SKU_REVIEW_REQUIRED`, `CRITICAL_SHORT_SHIPMENT_EXPOSED`, and `DUPLICATE_PAYLOAD_SUPPRESSED`. Planners approve or roll back fixes into a local SHA-256 hash-chained ledger. | **Dispatch Exception Queue**, `vw_triage_dispatch_queue`, `AUDIT_LOG_LEDGER` |
+| **4. True ATP & BOM Risk** | Computes physical **True ATP** (`max(0, Q_wms - Q_allocated - Q_hold)`) to expose phantom stock, then runs `WITH RECURSIVE` multi-level BOM explosions against `PRODUCTION_SCHEDULES` to quantify line coverage hours and stoppage exposure. | **Inventory & BOM Tree**, `vw_inventory_true_atp`, `vw_bom_line_starvation_risk` |
+| **5. What-If Simulation** | Models transit delays, QA quarantine spikes, and demand surges with an additive exposure attribution waterfall. | **What-If Disruption Planner**, `SIMULATION_PARAMETERS` |
+| **6. 3-Way AP Audit & Export** | Matches `PO ↔ ASN/GRN ↔ Supplier Invoice` to catch `DUPLICATE_INVOICE`, `RATE_ABOVE_PO`, `INVOICE_EXCEEDS_GRN`, and `SHORT_DELIVERY_VARIANCE` before payment release, and exports a currency-neutral 6-sheet `.xlsx` audit pack. | **3-Way AP Cash Defense**, **DuckDB SQL & Audit Ledger**, `GET /api/v1/export/reconciliation`, `tonoplast audit` |
 
 ---
 
@@ -134,7 +134,7 @@ docker compose up -d
 # docker pull ghcr.io/tonoplast-labs/tonoplast:latest
 ```
 
-Starts with a clean empty workspace (`TONOPLAST_DEMO_MODE=false`): download starter templates in **Tab 3 (`3. Import & Templates`)**, upload your `.csv`/`.xlsx` sheets, or click **Load Sample Manufacturing Dataset** in **Tab 1** to explore prebuilt plant data.
+Starts with a clean empty workspace (`TONOPLAST_DEMO_MODE=false`): download starter templates in **Import & Column Mapper**, upload your `.csv`/`.xlsx` sheets, or click **Load Demo Plant Dataset** in **Dispatch Exception Queue** (or **Workspace → Load Demo Plant Dataset**) to explore prebuilt plant data.
 
 - **Reconciliation Cockpit UI**: `http://localhost:8000`
 - **REST API & Swagger Docs**: `http://localhost:8000/docs`

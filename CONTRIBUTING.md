@@ -55,18 +55,19 @@ If you prefer picking from [existing open issues](https://github.com/tonoplast-l
 
 ---
 
-## 3. Where to Find Great Issues to Raise Yourself
+## 3. Five Independent Contribution Tracks (Pick Your Lane)
 
-Not sure what to look for? Run the app and audit any of these 6 high-impact areas — if you find a genuine gap, **open an issue and claim it**:
+You don't need to understand the entire repository to make a high-impact contribution. Pick the track that matches your background:
 
-| Area | Files to Inspect | Examples of Valid Issues You Can Raise & Fix |
-| :--- | :--- | :--- |
-| **1. ERP & Marketplace Rule Packs** | [`src/tonoplast/rules/*.yml`](src/tonoplast/rules/) & [`src/tonoplast/ingestion/loader.py`](src/tonoplast/ingestion/loader.py) | Missing column aliases for SAP, TallyPrime, Zoho, QuickBooks, Odoo, NetSuite, Dynamics 365, Shopify, Amazon FBA, or Q-Commerce exports; missing UOM synonyms (`ROLL`, `PALLET`, `CASE`, regional units). |
-| **2. Dirty File Ingestion & PDFs** | [`src/tonoplast/ingestion/loader.py`](src/tonoplast/ingestion/loader.py), `rule_packs.py` | Encoding issues (UTF-8 BOM, Latin-1), comma/decimal formatting (`1.250,50` vs `1,250.50`), multi-sheet `.xlsx` quirks, `tonoplast[pdf]` table extraction edge cases, unclear validation warnings. |
-| **3. Harmonizer & DuckDB SQL** | [`src/tonoplast/engine/harmonizer.py`](src/tonoplast/engine/harmonizer.py), [`views.sql`](src/tonoplast/engine/views.sql), [`client.py`](src/tonoplast/engine/client.py) | Unhandled date formats, SKU fuzzy-match false positives/negatives, recursive BOM edge cases (scrap, circular BOM guards), 3-Way AP tolerance/partial-GRN edge cases, Excel export formatting issues. |
-| **4. React Cockpit UI & UX** | [`frontend/src/`](frontend/src/) | Confusing empty states, missing keyboard navigation/ARIA accessibility, table search/filter/sort bugs, responsive layout issues on smaller screens, unclear error messages. |
-| **5. CLI, Desktop & Error Handling** | [`src/tonoplast/cli.py`](src/tonoplast/cli.py), [`src/tonoplast/desktop/`](src/tonoplast/desktop/) | Unhelpful tracebacks on bad user inputs, Windows/macOS/Linux workspace path bugs, missing `--help` examples, `tonoplast validate` / `tonoplast audit` edge cases. |
-| **6. Tests & Documentation** | [`tests/`](tests/), [`docs/`](docs/) | Missing edge-case regression tests, untested error responses in FastAPI, unclear onboarding steps, or outdated docs/examples. |
+| Track | Best For | What You Can Contribute | Only Files You Need | Verify Locally |
+| :--- | :--- | :--- | :--- | :--- |
+| **A. ERP & Marketplace Compatibility** *(Highest Priority · Minimal/No Python)* | Anyone familiar with SAP, Odoo, ERPNext, TallyPrime, Zoho, NetSuite, Shopify, or Amazon FBA exports | Real-world column aliases, regional header translations, UOM synonyms (`BOX_100`, `CASE`, `PALLET`), and anonymized sample CSVs | [`src/tonoplast/rules/README.md`](src/tonoplast/rules/README.md), [`src/tonoplast/rules/*.yml`](src/tonoplast/rules/), [ERP Adapter Issue Template](.github/ISSUE_TEMPLATE/csv_erp_adapter.yml) | `pytest -v tests/test_rule_packs.py tests/test_ingestion_and_api.py` |
+| **B. Python & DuckDB Internals** | Data engineers, SQL/DuckDB developers, Python backend devs | Query optimizations in DuckDB views, Python UDFs (dates, UOM, fuzzy SKU matching), PDF/CSV parsing edge cases, scale benchmarks | [`src/tonoplast/engine/harmonizer.py`](src/tonoplast/engine/harmonizer.py), [`views.sql`](src/tonoplast/engine/views.sql), [`client.py`](src/tonoplast/engine/client.py), [`loader.py`](src/tonoplast/ingestion/loader.py), [`scale_benchmark.py`](src/tonoplast/benchmarks/scale_benchmark.py) | `pytest -v tests/test_harmonization.py tests/test_pdf_ingestion.py` |
+| **C. React Cockpit & Desktop UI** | React, TypeScript, Tailwind CSS, and accessibility devs | Table virtualization, keyboard navigation (`j/k`, `/`, `Ctrl+K`), ARIA labels, responsive layouts, empty states, desktop window UX | [`frontend/src/`](frontend/src/), [`src/tonoplast/desktop/launcher.py`](src/tonoplast/desktop/launcher.py) | `cd frontend && npm run build && cd .. && pytest -v tests/test_cockpit_smoke.py` |
+| **D. Supply-Chain Practitioners** *(No Code Required)* | Planners, procurement managers, warehouse & AP finance teams | Real-world BOM starvation traps, phantom stock/QA hold edge cases, partial-GRN 3-way AP discrepancies, anonymized datasets | [Supply-Chain Scenario Issue Template](.github/ISSUE_TEMPLATE/supply_chain_scenario.yml) | Open an issue with 1–3 anonymized rows + expected verdict |
+| **E. Documentation & Regression Tests** | First-time OSS contributors & technical writers | Quickstart fixes, example datasets, FastAPI/UDF error-path tests, MkDocs guides, CLI `--help` clarity | [`docs/`](docs/), [`tests/`](tests/), [`src/tonoplast/cli.py`](src/tonoplast/cli.py) | `pytest -v && mkdocs build --strict` |
+
+> **ERP & Supply-Chain Specialists:** You can contribute directly in YAML ([`src/tonoplast/rules/README.md`](src/tonoplast/rules/README.md)) or via [anonymized scenario issues](.github/ISSUE_TEMPLATE/supply_chain_scenario.yml) without ever touching Python or React internals.
 
 ### What Makes an Issue "Valid" (Fast-Track Checklist)
 
@@ -78,26 +79,35 @@ To get validated and assigned quickly, make sure your issue:
 
 ---
 
-## 4. Development Setup
+## 4. Development Setup (60-Second Local Onboarding)
 
-### Python Engine & FastAPI Backend
+### 1) Python Engine, FastAPI Backend & Desktop Shell
 
 ```bash
+git clone https://github.com/tonoplast-labs/tonoplast.git
+cd tonoplast
+
 python -m venv .venv
 source .venv/Scripts/activate   # Windows Git Bash (PowerShell: .\.venv\Scripts\Activate.ps1 | Linux/macOS: source .venv/bin/activate)
+
+# Core + tests:
 pip install -e ".[dev]"
+
+# Optional extras if working on PDF ingestion, desktop window, or MkDocs:
+# pip install -e ".[dev,pdf,desktop,docs]"
+
 pytest -v
 ```
 
-If your changes touch documentation under `docs/`, also verify the strict MkDocs build (`pip install -e ".[dev,docs]"`):
+If your changes touch documentation under `docs/`, verify the strict MkDocs build (`pip install -e ".[dev,docs]"`):
 
 ```bash
 mkdocs build --strict
 ```
 
-### Frontend React Cockpit SPA (`frontend/`)
+### 2) Frontend React Cockpit SPA (`frontend/`)
 
-The unified server serves the compiled React + TypeScript + Tailwind CSS bundle from `src/tonoplast/web_dist/`. If you edit files under `frontend/`, rebuild the static bundle before testing `tonoplast serve` or opening a PR:
+The unified FastAPI server serves the compiled React + TypeScript + Tailwind CSS bundle from `src/tonoplast/web_dist/`. If you edit files under `frontend/`, rebuild the static bundle before testing `tonoplast serve`, `tonoplast desktop`, or opening a PR:
 
 ```bash
 cd frontend
@@ -105,7 +115,9 @@ npm ci
 npm run build   # Type-checks with tsc -b and outputs to ../src/tonoplast/web_dist/
 ```
 
-For fast UI hot-reload during development, start FastAPI on `:8000` (`tonoplast serve --demo`) and run Vite on `:5173` (which proxies `/api` and `/health` to `http://127.0.0.1:8000`):
+> **Windows PowerShell note:** If script execution policy blocks `npm.ps1`, run `npm.cmd ci` and `npm.cmd run build` instead.
+
+For fast UI hot-reload during development, start FastAPI on `:8000` (`tonoplast serve --demo`) in one terminal and run Vite on `:5173` in another (proxies `/api` and `/health` to `http://127.0.0.1:8000`):
 
 ```bash
 cd frontend
@@ -117,7 +129,7 @@ npm run dev
 ## 5. Running Locally
 
 - **Unified FastAPI + React Cockpit (Recommended)**: `tonoplast serve --demo` or `python scripts/entrypoint.py` (serves the React SPA at `http://localhost:8000` and Swagger OpenAPI docs at `http://localhost:8000/docs`)
-- **Clean Empty Startup (Default)**: `TONOPLAST_DEMO_MODE=false` boots empty schema tables (`tonoplast serve`); load sample plant data anytime inside **Tab 1** or via `--demo` / `TONOPLAST_DEMO_MODE=true`
+- **Clean Empty Startup (Default)**: `TONOPLAST_DEMO_MODE=false` boots empty schema tables (`tonoplast serve`); load sample plant data anytime from **Workspace → Load Demo Plant Dataset** (or the empty-state button in **Dispatch Exception Queue**) or pass `--demo`
 - **Native Desktop Window**: `tonoplast desktop --demo` (requires `pip install -e ".[desktop]"`)
 - **Headless CLI**: `tonoplast validate <file_or_dir>` and `tonoplast audit --demo --out pack.xlsx`
 - **Direct API Reload**: `python -m uvicorn tonoplast.api.server:app --reload`

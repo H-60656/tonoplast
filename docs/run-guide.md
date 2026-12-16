@@ -61,9 +61,9 @@ Or launch directly with Uvicorn:
 
 ## 3. Clean Plant Startup & Importing Real Data
 
-By default (`TONOPLAST_DEMO_MODE=false`), Tonoplast initializes empty DuckDB schema tables (`0` rows) and lets you load your own CSV/Excel files or click **Load Sample Manufacturing Dataset** inside **Tab 1** for evaluation.
+By default (`TONOPLAST_DEMO_MODE=false`), Tonoplast initializes empty DuckDB schema tables (`0` rows) and lets you load your own CSV/Excel/PDF files or click **Load Demo Plant Dataset** in **Dispatch Exception Queue** (or **Workspace → Load Demo Plant Dataset**) for evaluation.
 
-Download blank CSV or multi-sheet Excel templates from **Tab 3 (`3. Import & Templates`)** or the REST API:
+Download blank CSV or multi-sheet Excel templates from **Import & Column Mapper** (or the REST API):
 
 ```bash
 # Download a 10-sheet starter Excel workbook (guide + 9 canonical sheets)
