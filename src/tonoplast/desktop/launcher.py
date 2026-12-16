@@ -63,11 +63,19 @@ def find_free_port(host: str = "127.0.0.1") -> int:
         return int(sock.getsockname()[1])
 
 
-def wait_for_http_ready(url: str, *, timeout_s: float = 30.0, poll_interval_s: float = 0.25) -> bool:
+def wait_for_http_ready(
+    url: str,
+    *,
+    timeout_s: float = 30.0,
+    poll_interval_s: float = 0.25,
+    proc: subprocess.Popen[bytes] | subprocess.Popen[str] | None = None,
+) -> bool:
     """Poll a local health endpoint directly (bypassing proxies) until HTTP 200 or timeout."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
+        if proc is not None and proc.poll() is not None:
+            return False
         try:
             with opener.open(url, timeout=2.0) as resp:
                 if 200 <= int(resp.status) < 400:
@@ -107,6 +115,58 @@ def build_server_command(
     if getattr(sys, "frozen", False):
         return [sys.executable, "--desktop-server", *serve_args]
     return [sys.executable, "-m", "tonoplast.cli", *serve_args]
+
+
+class _DesktopWindowApi:
+    """JS-to-Python window control bridge exposed to the unified custom titlebar."""
+
+    def __init__(self) -> None:
+        self._window: object | None = None
+        self._maximized: bool = False
+
+    def attach(self, window: object | None) -> None:
+        self._window = window
+        if window is None:
+            return
+        events = getattr(window, "events", None)
+        if events is not None:
+            try:
+                events.maximized += self._on_maximized
+                events.restored += self._on_restored
+            except Exception:
+                pass
+
+    def _on_maximized(self) -> None:
+        self._maximized = True
+
+    def _on_restored(self) -> None:
+        self._maximized = False
+
+    def is_maximized(self) -> bool:
+        return self._maximized
+
+    def minimize(self) -> None:
+        if self._window is not None and hasattr(self._window, "minimize"):
+            self._window.minimize()
+
+    def toggle_maximize(self) -> bool:
+        if self._window is None:
+            return self._maximized
+        if self._maximized and hasattr(self._window, "restore"):
+            self._window.restore()
+            self._maximized = False
+        elif hasattr(self._window, "maximize"):
+            self._window.maximize()
+            self._maximized = True
+        return self._maximized
+
+    def close(self) -> None:
+        if self._window is not None and hasattr(self._window, "destroy"):
+            self._window.destroy()
+
+    def resize_window(self, width: int, height: int) -> None:
+        if self._window is not None and hasattr(self._window, "resize"):
+            self._window.resize(max(1024, int(width)), max(680, int(height)))
 
 
 def _terminate_process(proc: subprocess.Popen[bytes] | subprocess.Popen[str]) -> None:
@@ -153,7 +213,17 @@ def launch_desktop(
         demo_mode=demo_mode,
     )
 
+    server_log_path = get_desktop_home() / "server.log"
+    log_stream = None
+    try:
+        log_stream = open(server_log_path, "w", encoding="utf-8", errors="replace")
+    except OSError:
+        log_stream = None
+
     popen_kwargs: dict[str, object] = {"env": env}
+    if log_stream is not None:
+        popen_kwargs["stdout"] = log_stream
+        popen_kwargs["stderr"] = subprocess.STDOUT
     if sys.platform == "win32" and not browser_only:
         popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
@@ -162,8 +232,27 @@ def launch_desktop(
     health_url = f"{app_url}/health"
 
     try:
-        if not wait_for_http_ready(health_url, timeout_s=30.0):
-            print(f"[Tonoplast Desktop] Timed out waiting for local server at {health_url}", file=sys.stderr)
+        if not wait_for_http_ready(health_url, timeout_s=30.0, proc=proc):
+            exit_code = proc.poll()
+            if exit_code is not None:
+                print(
+                    f"[Tonoplast Desktop] Local server exited early (code={exit_code}) before serving {health_url}",
+                    file=sys.stderr,
+                )
+            else:
+                print(f"[Tonoplast Desktop] Timed out waiting for local server at {health_url}", file=sys.stderr)
+            if log_stream is not None:
+                log_stream.flush()
+            try:
+                if server_log_path.is_file():
+                    tail = server_log_path.read_text(encoding="utf-8", errors="replace").strip()
+                    if tail:
+                        print(
+                            f"[Tonoplast Desktop] Server log ({server_log_path}):\n{tail[-2000:]}",
+                            file=sys.stderr,
+                        )
+            except OSError:
+                pass
             return 1
 
         use_webview = False
@@ -180,13 +269,22 @@ def launch_desktop(
 
         if use_webview and webview_mod is not None:
             try:
-                webview_mod.create_window(
+                settings_map = getattr(webview_mod, "settings", None)
+                if isinstance(settings_map, dict):
+                    settings_map["DRAG_REGION_DIRECT_TARGET_ONLY"] = True
+                window_api = _DesktopWindowApi()
+                window = webview_mod.create_window(
                     f"Tonoplast — {ws.display_name}",
                     app_url,
+                    js_api=window_api,
                     width=1380,
                     height=880,
                     min_size=(1024, 680),
+                    frameless=True,
+                    easy_drag=False,
+                    background_color="#0E231C",
                 )
+                window_api.attach(window)
                 webview_mod.start()
                 return 0
             except Exception as exc:
@@ -204,6 +302,11 @@ def launch_desktop(
         return 0
     finally:
         _terminate_process(proc)
+        if log_stream is not None:
+            try:
+                log_stream.close()
+            except OSError:
+                pass
 
 
 def build_desktop_parser() -> argparse.ArgumentParser:

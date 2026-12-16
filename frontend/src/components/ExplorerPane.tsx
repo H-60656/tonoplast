@@ -86,13 +86,13 @@ export function ExplorerPane({
   const maxVerdict = Math.max(1, ...verdictBreakdown.map(([, n]) => n));
 
   return (
-    <aside className="hidden md:flex w-52 shrink-0 bg-surface border-r border-border flex-col min-h-0 select-none">
-      <div className="h-8 px-2.5 border-b border-border-light bg-surface-muted flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-moss">
+    <aside className="hidden md:flex w-60 shrink-0 bg-surface border-r border-border flex-col min-h-0 select-none">
+      <div className="h-8 px-2.5 border-b border-border-light bg-surface-muted flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wide text-moss whitespace-nowrap">
         <span className="inline-flex items-center gap-1.5 text-ink">
-          <Database className="h-3.5 w-3.5 text-forest" />
+          <Database className="h-3.5 w-3.5 text-forest shrink-0" />
           DuckDB Explorer
         </span>
-        <span className="font-mono text-[10px] text-moss">{schemaName}</span>
+        <span className="font-mono text-[11px] text-moss">{schemaName}</span>
       </div>
 
       <div className="flex-1 overflow-y-auto wb-scroll divide-y divide-border-light text-xs">

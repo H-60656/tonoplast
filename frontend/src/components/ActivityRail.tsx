@@ -45,7 +45,7 @@ export function ActivityRail({
   return (
     <nav
       aria-label="Workbench Modules"
-      className="w-14 shrink-0 bg-canopy text-white flex flex-col justify-between border-r border-canopy-dark select-none"
+      className="w-15 shrink-0 bg-canopy text-white flex flex-col justify-between border-r border-canopy-dark select-none"
     >
       <div className="flex flex-col items-center py-1.5 gap-1">
         {RAIL_ITEMS.map((item) => {
@@ -64,16 +64,16 @@ export function ActivityRail({
               type="button"
               onClick={() => onSelectView(item.id)}
               title={item.label}
-              className={`relative w-12 py-1.5 rounded-sm flex flex-col items-center justify-center gap-0.5 transition-colors ${
+              className={`relative w-13 py-1.5 rounded-sm flex flex-col items-center justify-center gap-0.5 transition-colors ${
                 active
                   ? 'bg-white/12 text-white before:absolute before:left-0 before:top-1 before:bottom-1 before:w-0.5 before:bg-sage-soft'
                   : 'text-white/65 hover:text-white hover:bg-white/6'
               }`}
             >
               <Icon className="h-4 w-4" />
-              <span className="text-[9px] font-medium tracking-tight leading-none px-0.5">{item.shortLabel}</span>
+              <span className="text-[10px] font-medium tracking-tight leading-none px-0.5">{item.shortLabel}</span>
               {badge > 0 && (
-                <span className="absolute top-0.5 right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-danger text-[9px] font-bold text-white flex items-center justify-center tabular-nums">
+                <span className="absolute top-0.5 right-0.5 min-w-[15px] h-[15px] px-0.5 rounded-full bg-danger text-[10px] font-bold text-white flex items-center justify-center tabular-nums">
                   {badge > 99 ? '99+' : badge}
                 </span>
               )}

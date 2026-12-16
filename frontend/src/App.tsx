@@ -162,12 +162,14 @@ export function App() {
         config={config}
         summary={summary}
         activeView={activeView}
+        explorerOpen={explorerOpen}
         triageCount={triageRows.length}
         actionRequiredCount={actionRequiredCount}
         busy={busy}
         updateInfo={updateInfo}
         updateMsg={updateMsg}
         onSelectView={setActiveView}
+        onToggleExplorer={() => setExplorerOpen((prev) => !prev)}
         onOpenPalette={() => setPaletteOpen(true)}
         onRefresh={refreshAll}
         onLoadDemo={() => runAction(() => api.loadDemo())}

@@ -1,30 +1,54 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpCircle,
-  Command,
+  BookOpen,
+  Check,
+  Copy,
   Download,
   FolderPlus,
-  MoreHorizontal,
+  Minus,
+  PanelLeft,
   RefreshCw,
   RotateCcw,
+  Search,
   Sparkles,
+  Square,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type { DesktopUpdateCheckDto, SummaryDto, WorkspaceConfigDto } from '../lib/api';
-import { formatCurrency, safeNumber } from '../lib/format';
 
 export type WorkbenchViewId = 'triage' | 'ap' | 'inventory' | 'simulate' | 'import' | 'audit';
+
+type TitleMenuId = 'workspace' | 'view' | 'data' | 'help' | null;
+
+interface PywebviewWindowApi {
+  minimize?: () => Promise<void> | void;
+  toggle_maximize?: () => Promise<boolean> | boolean;
+  is_maximized?: () => Promise<boolean> | boolean;
+  close?: () => Promise<void> | void;
+}
+
+declare global {
+  interface Window {
+    pywebview?: {
+      api?: PywebviewWindowApi;
+    };
+  }
+}
 
 interface TopCommandBarProps {
   config: WorkspaceConfigDto | null;
   summary: SummaryDto | null;
   activeView: WorkbenchViewId;
+  explorerOpen: boolean;
   triageCount: number;
   actionRequiredCount: number;
   busy: boolean;
   updateInfo: DesktopUpdateCheckDto | null;
   onSelectView: (view: WorkbenchViewId) => void;
+  onToggleExplorer: () => void;
   onOpenPalette: () => void;
   onRefresh: () => Promise<void>;
   onLoadDemo: () => Promise<void>;
@@ -36,15 +60,23 @@ interface TopCommandBarProps {
   updateMsg: string | null;
 }
 
+const VIEW_MENU_ITEMS: Array<{ id: WorkbenchViewId; label: string }> = [
+  { id: 'triage', label: 'Dispatch Exception Queue' },
+  { id: 'ap', label: '3-Way AP Cash Defense' },
+  { id: 'inventory', label: 'Inventory & BOM Tree' },
+  { id: 'simulate', label: 'What-If Disruption Planner' },
+  { id: 'import', label: 'Import & Column Mapper' },
+  { id: 'audit', label: 'DuckDB SQL & Audit Ledger' },
+];
+
 export function TopCommandBar({
   config,
-  summary,
   activeView,
-  triageCount,
-  actionRequiredCount,
+  explorerOpen,
   busy,
   updateInfo,
   onSelectView,
+  onToggleExplorer,
   onOpenPalette,
   onRefresh,
   onLoadDemo,
@@ -55,70 +87,370 @@ export function TopCommandBar({
   onApplyUpdate,
   updateMsg,
 }: TopCommandBarProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<TitleMenuId>(null);
   const [newWsOpen, setNewWsOpen] = useState(false);
   const [newWsName, setNewWsName] = useState('');
+  const [hasDesktopBridge, setHasDesktopBridge] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(false);
 
-  const exposure = summary?.exposure_summary || {};
-  const wm = summary?.workspace_metrics || {};
-  const ap = summary?.ap_summary || {};
+  const headerRef = useRef<HTMLElement>(null);
 
-  const netExposure = safeNumber(exposure.net_exposure);
-  const criticalLines = safeNumber(wm.critical_shortage_lines);
-  const phantomUnits = safeNumber(wm.phantom_inventory_units);
-  const apDisputed = safeNumber(ap.disputed_cash_amount);
-  const apFlagged = safeNumber(ap.flagged_invoice_count);
+  useEffect(() => {
+    const syncBridge = () => {
+      const bridge = window.pywebview?.api;
+      setHasDesktopBridge(Boolean(bridge && typeof bridge.close === 'function'));
+      if (bridge?.is_maximized) {
+        Promise.resolve(bridge.is_maximized())
+          .then((val) => setIsMaximized(Boolean(val)))
+          .catch(() => {});
+      }
+    };
+    syncBridge();
+    const t1 = window.setTimeout(syncBridge, 150);
+    const t2 = window.setTimeout(syncBridge, 600);
+    window.addEventListener('pywebviewready', syncBridge);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.removeEventListener('pywebviewready', syncBridge);
+    };
+  }, []);
 
-  const metrics: Array<{
-    id: WorkbenchViewId;
-    label: string;
-    value: string;
-    sub: string;
-    alert?: boolean;
-  }> = [
-    {
-      id: 'triage',
-      label: 'Queue Action',
-      value: `${actionRequiredCount}/${triageCount}`,
-      sub: 'ASN lines',
-      alert: actionRequiredCount > 0,
-    },
-    {
-      id: 'ap',
-      label: 'Blocked AP',
-      value: formatCurrency(apDisputed, config || undefined),
-      sub: `${apFlagged} flagged`,
-      alert: apDisputed > 0,
-    },
-    {
-      id: 'inventory',
-      label: 'Net Risk',
-      value: formatCurrency(netExposure, config || undefined),
-      sub: `${criticalLines} crit • ${phantomUnits.toLocaleString()}u phm`,
-      alert: netExposure > 0 || criticalLines > 0,
-    },
-  ];
+  useEffect(() => {
+    const onPointerDown = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+        setNewWsOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenu(null);
+        setNewWsOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  const handleToggleMaximize = () => {
+    const bridge = window.pywebview?.api;
+    if (!bridge?.toggle_maximize) return;
+    Promise.resolve(bridge.toggle_maximize())
+      .then((val) => setIsMaximized(Boolean(val)))
+      .catch(() => {});
+  };
+
+  const workspaceLabel = config?.facility_name || 'Default Plant Workspace';
+  const versionLabel = config?.app_version || '0.3.7';
 
   return (
-    <header className="h-11 shrink-0 bg-surface border-b border-border px-2.5 flex items-center justify-between gap-2 select-none z-20">
-      {/* Left: Brand & Plant Workspace */}
-      <div className="flex items-center gap-2 min-w-0">
-        <div className="flex items-center gap-2 pr-2 border-r border-border-light">
-          <img src="/images/logo.png" alt="Tonoplast" className="h-6 w-6 rounded-sm border border-border-light" />
-          <span className="font-bold text-xs tracking-tight text-ink hidden sm:inline">Tonoplast</span>
+    <header
+      ref={headerRef}
+      className="h-11 w-full shrink-0 bg-canopy-dark text-white border-b border-black/35 flex items-center justify-between gap-2 pl-2.5 pr-1 select-none z-30 relative"
+    >
+      {/* Left: Brand, Titlebar Menus (Workspace / View / Data / Help), Active Plant Switcher */}
+      <div className="flex items-center gap-1.5 min-w-0">
+        <div
+          className="flex items-center gap-2 pr-2.5 border-r border-white/15 shrink-0 pywebview-drag-region"
+          onDoubleClick={handleToggleMaximize}
+          title={`Tonoplast v${versionLabel} — ${workspaceLabel}`}
+        >
+          <img
+            src="/images/logo_white.png"
+            alt="Tonoplast"
+            className="h-5 w-5 rounded-sm pointer-events-none"
+          />
+          <span className="font-bold text-xs tracking-tight text-white hidden sm:inline pointer-events-none">
+            Tonoplast
+          </span>
         </div>
 
+        {/* Desktop-style Menu Bar (like VS Code / Antigravity) */}
+        <nav aria-label="Application Menu" className="hidden md:flex items-center gap-0.5 text-xs relative shrink-0">
+          {/* Workspace Menu */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenMenu((m) => (m === 'workspace' ? null : 'workspace'))}
+              className={`h-7 px-2 rounded-sm font-medium transition-colors whitespace-nowrap ${
+                openMenu === 'workspace'
+                  ? 'bg-white/18 text-white'
+                  : 'text-white/80 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              Workspace
+            </button>
+            {openMenu === 'workspace' && (
+              <div className="absolute left-0 top-8 z-50 w-64 rounded-sm border border-border bg-surface shadow-xl py-1 text-xs text-ink">
+                <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-moss">
+                  Plant: {workspaceLabel}
+                </div>
+                {config?.desktop_mode && config.workspaces.length > 0 && (
+                  <>
+                    {config.workspaces.map((ws) => {
+                      const current = ws.slug === (config.active_workspace_slug || 'default');
+                      return (
+                        <button
+                          key={ws.slug}
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setOpenMenu(null);
+                            await onSwitchWorkspace(ws.slug, false);
+                          }}
+                          className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center justify-between text-ink"
+                        >
+                          <span className="truncate">{ws.display_name}</span>
+                          {current && <Check className="h-3.5 w-3.5 text-forest shrink-0" />}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenu(null);
+                        setNewWsOpen(true);
+                      }}
+                      className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center gap-2 text-forest font-medium"
+                    >
+                      <FolderPlus className="h-3.5 w-3.5" />
+                      New Plant Workspace...
+                    </button>
+                    <div className="my-1 border-t border-border-light" />
+                  </>
+                )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setOpenMenu(null);
+                    await onLoadDemo();
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center gap-2 text-ink"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-forest" />
+                  Load Demo Plant Dataset
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setOpenMenu(null);
+                    await onResetApprovals();
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center gap-2 text-ink"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-moss" />
+                  Reset Manual Approvals
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setOpenMenu(null);
+                    await onClearWorkspace();
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-danger-soft flex items-center gap-2 text-danger"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Clear Workspace Tables
+                </button>
+                {config?.desktop_mode && (
+                  <>
+                    <div className="my-1 border-t border-border-light" />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setOpenMenu(null);
+                        await onCheckUpdate();
+                      }}
+                      className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center gap-2 text-ink"
+                    >
+                      <ArrowUpCircle className="h-3.5 w-3.5 text-forest" />
+                      Check Desktop Updates
+                    </button>
+                    {updateMsg && (
+                      <div className="px-3 py-1 text-[11px] text-moss border-t border-border-light">{updateMsg}</div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* View Menu */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenMenu((m) => (m === 'view' ? null : 'view'))}
+              className={`h-7 px-2 rounded-sm font-medium transition-colors whitespace-nowrap ${
+                openMenu === 'view'
+                  ? 'bg-white/18 text-white'
+                  : 'text-white/80 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              View
+            </button>
+            {openMenu === 'view' && (
+              <div className="absolute left-0 top-8 z-50 w-60 rounded-sm border border-border bg-surface shadow-xl py-1 text-xs text-ink">
+                {VIEW_MENU_ITEMS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      onSelectView(item.id);
+                    }}
+                    className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center justify-between text-ink"
+                  >
+                    <span>{item.label}</span>
+                    {activeView === item.id && <Check className="h-3.5 w-3.5 text-forest" />}
+                  </button>
+                ))}
+                <div className="my-1 border-t border-border-light" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onToggleExplorer();
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center justify-between text-ink"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <PanelLeft className="h-3.5 w-3.5 text-moss" />
+                    {explorerOpen ? 'Hide DuckDB Explorer' : 'Show DuckDB Explorer'}
+                  </span>
+                  <kbd className="font-mono text-[11px] text-moss">Ctrl+B</kbd>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onOpenPalette();
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center justify-between text-ink"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Search className="h-3.5 w-3.5 text-moss" />
+                    Command Palette
+                  </span>
+                  <kbd className="font-mono text-[11px] text-moss">Ctrl+K</kbd>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Data Menu */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenMenu((m) => (m === 'data' ? null : 'data'))}
+              className={`h-7 px-2 rounded-sm font-medium transition-colors whitespace-nowrap ${
+                openMenu === 'data'
+                  ? 'bg-white/18 text-white'
+                  : 'text-white/80 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              Data
+            </button>
+            {openMenu === 'data' && (
+              <div className="absolute left-0 top-8 z-50 w-60 rounded-sm border border-border bg-surface shadow-xl py-1 text-xs text-ink">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onSelectView('import');
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center gap-2 text-ink"
+                >
+                  <Upload className="h-3.5 w-3.5 text-forest" />
+                  Import CSV / Excel / PDF...
+                </button>
+                <a
+                  href="/api/v1/export/reconciliation"
+                  download="tonoplast_reconciliation_pack.xlsx"
+                  onClick={() => setOpenMenu(null)}
+                  className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center gap-2 text-ink"
+                >
+                  <Download className="h-3.5 w-3.5 text-forest" />
+                  Export 6-Sheet Workbook (.xlsx)
+                </a>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setOpenMenu(null);
+                    await onRefresh();
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center gap-2 text-ink"
+                >
+                  <RefreshCw className="h-3.5 w-3.5 text-moss" />
+                  Recompute DuckDB Views
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Help Menu */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenMenu((m) => (m === 'help' ? null : 'help'))}
+              className={`h-7 px-2 rounded-sm font-medium transition-colors whitespace-nowrap ${
+                openMenu === 'help'
+                  ? 'bg-white/18 text-white'
+                  : 'text-white/80 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              Help
+            </button>
+            {openMenu === 'help' && (
+              <div className="absolute left-0 top-8 z-50 w-64 rounded-sm border border-border bg-surface shadow-xl py-1 text-xs text-ink">
+                <a
+                  href="/docs"
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => setOpenMenu(null)}
+                  className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center gap-2 text-ink"
+                >
+                  <BookOpen className="h-3.5 w-3.5 text-forest" />
+                  FastAPI OpenAPI / REST Docs
+                </a>
+                <div className="my-1 border-t border-border-light" />
+                <div className="px-3 py-1.5 text-[11px] text-moss space-y-1">
+                  <div className="font-semibold text-ink">Keyboard Shortcuts</div>
+                  <div>j / k — Navigate queue rows</div>
+                  <div>/ — Focus table search</div>
+                  <div>Ctrl+K — Command &amp; SQL palette</div>
+                  <div>Ctrl+B — Toggle DuckDB Explorer</div>
+                </div>
+                <div className="my-1 border-t border-border-light" />
+                <div className="px-3 py-1 text-[11px] font-mono text-moss">
+                  Tonoplast Community v{versionLabel}
+                </div>
+              </div>
+            )}
+          </div>
+        </nav>
+
+        {/* Active Plant Selector */}
         {config?.desktop_mode && config.workspaces.length > 0 ? (
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 pl-2 border-l border-white/15 min-w-0">
             <select
               aria-label="Active Plant Workspace"
               value={config.active_workspace_slug || 'default'}
               onChange={(e) => onSwitchWorkspace(e.target.value, false)}
               disabled={busy}
-              className="h-7 rounded-sm border border-border bg-ivory px-2 text-xs font-semibold text-ink max-w-[170px] focus:outline-none focus:border-forest"
+              className="h-7 rounded-sm border border-white/20 bg-white/10 px-2 text-xs font-semibold text-white max-w-[140px] focus:outline-none focus:border-emerald-300"
             >
               {config.workspaces.map((ws) => (
-                <option key={ws.slug} value={ws.slug}>
+                <option key={ws.slug} value={ws.slug} className="bg-surface text-ink">
                   {ws.display_name}
                 </option>
               ))}
@@ -127,19 +459,22 @@ export function TopCommandBar({
               type="button"
               onClick={() => setNewWsOpen((v) => !v)}
               title="Create new plant workspace"
-              className="h-7 w-7 inline-flex items-center justify-center rounded-sm border border-border bg-surface hover:bg-surface-muted text-moss hover:text-ink"
+              className="h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-sm border border-white/20 bg-white/10 hover:bg-white/18 text-white/80 hover:text-white"
             >
               <FolderPlus className="h-3.5 w-3.5" />
             </button>
           </div>
         ) : (
-          <span className="text-xs font-semibold text-ink truncate max-w-[190px]" title={config?.facility_name}>
-            {config?.facility_name || 'Default Plant Workspace'}
+          <span
+            className="hidden sm:inline-block pl-2 border-l border-white/15 text-xs font-semibold text-white/90 truncate max-w-[155px]"
+            title={workspaceLabel}
+          >
+            {workspaceLabel}
           </span>
         )}
 
         {newWsOpen && (
-          <div className="absolute left-24 top-11 z-40 bg-surface border border-border shadow-md rounded-sm p-2.5 flex items-center gap-1.5">
+          <div className="absolute left-36 top-11 z-50 bg-surface border border-border shadow-xl rounded-sm p-2.5 flex items-center gap-1.5 text-ink">
             <input
               type="text"
               value={newWsName}
@@ -165,72 +500,43 @@ export function TopCommandBar({
         )}
       </div>
 
-      {/* Center: Compact Live Metric Strip (replaces tall KPI hero cards) */}
-      <div className="hidden lg:flex items-center border border-border-light bg-ivory rounded-sm divide-x divide-border-light overflow-hidden">
-        {metrics.map((m) => {
-          const active = activeView === m.id;
-          return (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => onSelectView(m.id)}
-              className={`px-2 py-1 flex items-center gap-1.5 text-left transition-colors ${
-                active ? 'bg-sage-soft/75' : 'hover:bg-surface'
-              }`}
-            >
-              <span className="text-[10px] uppercase tracking-wider font-semibold text-moss">{m.label}</span>
-              <span className={`text-[11px] font-mono font-bold tabular-nums ${m.alert ? 'text-danger' : 'text-forest'}`}>
-                {m.value}
-              </span>
-              <span className="hidden 2xl:inline text-[10px] text-moss tabular-nums">({m.sub})</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Left-Center Drag Handle */}
+      <div
+        className="flex-1 min-w-4 h-full pywebview-drag-region"
+        onDoubleClick={handleToggleMaximize}
+        aria-hidden="true"
+      />
 
-      {/* Right: Command Actions */}
-      <div className="flex items-center gap-1.5 relative">
-        <button
-          type="button"
-          onClick={onOpenPalette}
-          className="h-7 px-2 rounded-sm border border-border bg-ivory hover:bg-surface-muted text-moss hover:text-ink inline-flex items-center gap-1.5 text-[11px]"
-          title="Open Command Palette (Ctrl+K)"
-        >
-          <Command className="h-3 w-3" />
-          <span className="hidden md:inline">Jump / SQL...</span>
-          <kbd className="hidden sm:inline rounded-xs border border-border bg-surface px-1 font-mono text-[10px]">Ctrl+K</kbd>
-        </button>
+      {/* Center: VS Code-style Command Center Pill */}
+      <button
+        type="button"
+        onClick={onOpenPalette}
+        className="h-7 w-40 sm:w-52 lg:w-64 shrink-0 px-2.5 rounded-sm border border-white/20 bg-white/10 hover:bg-white/16 hover:border-white/35 text-white/80 hover:text-white inline-flex items-center justify-between gap-2 text-xs transition-colors"
+        title="Search SKUs, POs, DuckDB tables, or jump to view (Ctrl+K)"
+      >
+        <span className="inline-flex items-center gap-1.5 truncate">
+          <Search className="h-3.5 w-3.5 text-emerald-300 shrink-0" />
+          <span className="truncate">Search / SQL...</span>
+        </span>
+        <kbd className="hidden sm:inline rounded-xs border border-white/20 bg-black/25 px-1.5 py-0.5 font-mono text-[10px] text-white/80 shrink-0">
+          Ctrl+K
+        </kbd>
+      </button>
 
-        <button
-          type="button"
-          onClick={() => onSelectView('import')}
-          className={`h-7 px-2.5 rounded-sm border text-xs font-medium inline-flex items-center gap-1.5 ${
-            activeView === 'import'
-              ? 'border-forest bg-sage-soft text-canopy'
-              : 'border-border bg-surface hover:bg-surface-muted hover:border-forest text-ink'
-          }`}
-          title="Upload CSV, Excel, or PDF exports and map columns"
-        >
-          <Upload className="h-3.5 w-3.5 text-forest" />
-          <span className="hidden sm:inline">Import</span>
-        </button>
+      {/* Center-Right Drag Handle */}
+      <div
+        className="flex-1 min-w-4 h-full pywebview-drag-region"
+        onDoubleClick={handleToggleMaximize}
+        aria-hidden="true"
+      />
 
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onLoadDemo}
-          className="h-7 px-2.5 rounded-sm border border-border bg-surface hover:bg-sage-soft hover:border-forest text-xs font-medium text-ink inline-flex items-center gap-1.5 disabled:opacity-50"
-          title="Load synthetic sample plant & AP invoice dataset"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-forest" />
-          <span className="hidden sm:inline">Demo Data</span>
-        </button>
-
+      {/* Right: Primary Export + Refresh + Integrated Desktop Window Controls */}
+      <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
           disabled={busy}
           onClick={onRefresh}
-          className="h-7 w-7 inline-flex items-center justify-center rounded-sm border border-border bg-surface hover:bg-surface-muted text-moss hover:text-ink disabled:opacity-50"
+          className="h-7 w-7 inline-flex items-center justify-center rounded-sm border border-white/20 bg-white/10 hover:bg-white/18 text-white/85 hover:text-white disabled:opacity-50"
           title="Recompute DuckDB reconciliation views"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
@@ -239,7 +545,7 @@ export function TopCommandBar({
         <a
           href="/api/v1/export/reconciliation"
           download="tonoplast_reconciliation_pack.xlsx"
-          className="h-7 px-2.5 rounded-sm bg-forest hover:bg-canopy text-white text-xs font-semibold inline-flex items-center gap-1.5"
+          className="h-7 px-2.5 rounded-sm bg-forest hover:bg-sage border border-emerald-400/35 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           title="Export 6-sheet Excel reconciliation workbook"
         >
           <Download className="h-3.5 w-3.5" />
@@ -251,7 +557,7 @@ export function TopCommandBar({
             type="button"
             disabled={busy}
             onClick={onApplyUpdate}
-            className="h-7 px-2 rounded-sm bg-warning-soft border border-warning/40 text-warning text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-warning/15"
+            className="h-7 px-2 rounded-sm bg-amber-500/25 border border-amber-300/50 text-amber-200 text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap hover:bg-amber-500/35"
             title={`Install v${updateInfo.latest_version}`}
           >
             <ArrowUpCircle className="h-3.5 w-3.5" />
@@ -259,61 +565,36 @@ export function TopCommandBar({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => setMenuOpen((v) => !v)}
-          className="h-7 w-7 inline-flex items-center justify-center rounded-sm border border-border bg-surface hover:bg-surface-muted text-moss hover:text-ink"
-          title="Workspace & Engine Actions"
-        >
-          <MoreHorizontal className="h-3.5 w-3.5" />
-        </button>
-
-        {menuOpen && (
-          <div className="absolute right-0 top-9 z-40 w-56 rounded-sm border border-border bg-surface shadow-lg py-1 text-xs">
+        {/* Integrated Desktop Window Caption Controls (shown inside pywebview) */}
+        {hasDesktopBridge && (
+          <div className="flex items-center ml-0.5 pl-1 border-l border-white/15 h-11 -my-1">
             <button
               type="button"
-              disabled={busy}
-              onClick={async () => {
-                setMenuOpen(false);
-                await onResetApprovals();
-              }}
-              className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center gap-2 text-ink"
+              aria-label="Minimize window"
+              onClick={() => window.pywebview?.api?.minimize?.()}
+              className="h-10 w-10 inline-flex items-center justify-center text-white/85 hover:bg-white/14 hover:text-white transition-colors rounded-sm"
+              title="Minimize"
             >
-              <RotateCcw className="h-3.5 w-3.5 text-moss" />
-              Reset Manual Approvals
+              <Minus className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
-              disabled={busy}
-              onClick={async () => {
-                setMenuOpen(false);
-                await onClearWorkspace();
-              }}
-              className="w-full px-3 py-1.5 text-left hover:bg-danger-soft flex items-center gap-2 text-danger"
+              aria-label={isMaximized ? 'Restore window' : 'Maximize window'}
+              onClick={handleToggleMaximize}
+              className="h-10 w-10 inline-flex items-center justify-center text-white/85 hover:bg-white/14 hover:text-white transition-colors rounded-sm"
+              title={isMaximized ? 'Restore' : 'Maximize'}
             >
-              <Trash2 className="h-3.5 w-3.5" />
-              Clear Workspace Tables
+              {isMaximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />}
             </button>
-            {config?.desktop_mode && (
-              <>
-                <div className="my-1 border-t border-border-light" />
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    setMenuOpen(false);
-                    await onCheckUpdate();
-                  }}
-                  className="w-full px-3 py-1.5 text-left hover:bg-surface-muted flex items-center gap-2 text-ink"
-                >
-                  <ArrowUpCircle className="h-3.5 w-3.5 text-forest" />
-                  Check Desktop Updates
-                </button>
-                {updateMsg && (
-                  <div className="px-3 py-1 text-[11px] text-moss border-t border-border-light">{updateMsg}</div>
-                )}
-              </>
-            )}
+            <button
+              type="button"
+              aria-label="Close window"
+              onClick={() => window.pywebview?.api?.close?.()}
+              className="h-10 w-10 inline-flex items-center justify-center text-white/85 hover:bg-[#C42B1C] hover:text-white transition-colors rounded-sm"
+              title="Close"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
         )}
       </div>

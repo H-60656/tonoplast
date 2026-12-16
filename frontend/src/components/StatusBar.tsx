@@ -20,7 +20,7 @@ export function StatusBar({ config, summary, auditCount, chainValid }: StatusBar
   const connected = summary?.telemetry?.connected !== false;
 
   return (
-    <footer className="h-6 shrink-0 bg-canopy-dark text-white/85 border-t border-black/30 px-2.5 flex items-center justify-between text-[11px] font-mono select-none">
+    <footer className="h-7 shrink-0 bg-canopy-dark text-white/85 border-t border-black/30 px-2.5 flex items-center justify-between text-xs font-mono select-none">
       <div className="flex items-center gap-3 min-w-0">
         <span className="inline-flex items-center gap-1.5">
           <span className={`h-2 w-2 rounded-full ${connected ? 'bg-emerald-400' : 'bg-amber-400'}`} />
