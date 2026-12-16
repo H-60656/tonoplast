@@ -283,6 +283,26 @@ def test_multiformat_regional_date_parsing_dot_hyphen() -> None:
     assert parse_asn_date("31-02-2026", "DD-MM-YYYY") is None
 
 
+def test_spaced_dot_dates_use_supplier_date_order() -> None:
+    assert parse_asn_date("12. 10. 2026", "DD.MM.YYYY") == date(2026, 10, 12)
+    assert parse_asn_date("12. 10. 2026", "MM.DD.YYYY") == date(2026, 12, 10)
+    assert parse_asn_date("12 . 10 . 26", "DD.MM.YY") == date(2026, 10, 12)
+    assert parse_asn_date("31. 02. 2026", "DD.MM.YYYY") is None
+
+
+@pytest.mark.parametrize(
+    "raw_date",
+    ["Oct 12, 26", "October 12, 26", "Oct 12 26", "October 12 26", "Oct/12/26", "October/12/26"],
+)
+def test_month_first_dates_with_two_digit_years(raw_date: str) -> None:
+    assert parse_asn_date(raw_date) == date(2026, 10, 12)
+
+
+@pytest.mark.parametrize("raw_date", ["12-Sept-2026", "sEpT 12, 2026"])
+def test_four_letter_september_abbreviation(raw_date: str) -> None:
+    assert parse_asn_date(raw_date) == date(2026, 9, 12)
+
+
 def test_blast_radius_analytical_marts(tmp_path) -> None:
     client = TonoplastClient(data_dir=str(tmp_path))
     marts = client.compute_analytical_marts()

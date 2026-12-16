@@ -481,8 +481,8 @@ def parse_asn_date(raw_date_str: str | None, supplier_date_fmt: str | None = "YY
             return None
 
     for pattern, is_2digit in (
-        (r"(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})", False),
-        (r"(\d{1,2})[-/.](\d{1,2})[-/.](\d{2})", True),
+        (r"(\d{1,2})(?:[-/]|\s*\.\s*)(\d{1,2})(?:[-/]|\s*\.\s*)(\d{4})", False),
+        (r"(\d{1,2})(?:[-/]|\s*\.\s*)(\d{1,2})(?:[-/]|\s*\.\s*)(\d{2})", True),
     ):
         delim_match = re.fullmatch(pattern, val)
         if delim_match:
@@ -502,6 +502,7 @@ def parse_asn_date(raw_date_str: str | None, supplier_date_fmt: str | None = "YY
             except ValueError:
                 return None
 
+    val = re.sub(r"\bSept\b", "Sep", val, flags=re.IGNORECASE)
     for fmt in (
         "%d-%b-%Y", "%d/%b/%Y", "%d.%b.%Y", "%d %b %Y", "%d %B %Y",
         "%d-%b-%y", "%d/%b/%y", "%d.%b.%y", "%d %b %y",
@@ -509,8 +510,9 @@ def parse_asn_date(raw_date_str: str | None, supplier_date_fmt: str | None = "YY
         "%d-%B-%y", "%d/%B/%y", "%d.%B.%y", "%d %B %y",
         "%d. %b %Y", "%d. %B %Y", "%d. %b %y", "%d. %B %y",
         "%b %d, %Y", "%B %d, %Y", "%b %d %Y", "%B %d %Y",
+        "%b %d, %y", "%B %d, %y", "%b %d %y", "%B %d %y",
         "%b-%d-%Y", "%B-%d-%Y", "%b-%d-%y", "%B-%d-%y",
-        "%b/%d/%Y", "%B/%d/%Y",
+        "%b/%d/%Y", "%B/%d/%Y", "%b/%d/%y", "%B/%d/%y",
         "%Y/%m/%d", "%d-%m-%Y",
     ):
         try:
